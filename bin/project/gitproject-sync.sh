@@ -167,6 +167,33 @@ sync_project_remote() {
 }
 
 # ============================================================================
+# Коммит локальных изменений с guard запрещённых путей (без push)
+# ============================================================================
+commit_local_changes() {
+    local slug="$1" repo="$2"
+    if [ -z "$(git -C "$repo" status --porcelain)" ]; then
+        print_gray "    Рабочий каталог чист"
+        return 0
+    fi
+    print_info "    Коммит локальных изменений..."
+    git -C "$repo" add -A
+    local forbidden
+    forbidden="$(git -C "$repo" diff --cached --name-only \
+        | grep -E '^data/|^storage/|^vendor/|^node_modules/|\.sqlite(-journal|-wal|-shm)?$|\.log$|\.ged$|^\.env($|[^.])|^\.env\.(local|prod|production)$' \
+        | grep -vE '^data/\.gitkeep$|^storage/\.gitkeep$|\.env\.example$' \
+        || true)"
+    if [ -n "$forbidden" ]; then
+        print_error "    В staging запрещённые пути:"
+        echo "$forbidden" | sed 's/^/      ! /' >&2
+        git -C "$repo" reset -q
+        return 5
+    fi
+    git -C "$repo" commit -q -m "${COMMIT_MSG:-sync: $slug $(date +%Y-%m-%d_%H:%M)}"
+    print_success "    ✓ Коммит создан"
+    return 0
+}
+
+# ============================================================================
 # Мульти-push на все существующие remote
 # ============================================================================
 sync_project_all_remotes() {
@@ -195,25 +222,7 @@ sync_project_all_remotes() {
     fi
     print_info "    Remote: ${remotes[*]}"
 
-    if [ -n "$(git -C "$repo" status --porcelain)" ]; then
-        print_info "    Коммит локальных изменений..."
-        git -C "$repo" add -A
-        local forbidden
-        forbidden="$(git -C "$repo" diff --cached --name-only \
-            | grep -E '^data/|^storage/|^vendor/|^node_modules/|\.sqlite(-journal|-wal|-shm)?$|\.log$|\.ged$|^\.env($|[^.])|^\.env\.(local|prod|production)$' \
-            | grep -vE '^data/\.gitkeep$|^storage/\.gitkeep$|\.env\.example$' \
-            || true)"
-        if [ -n "$forbidden" ]; then
-            print_error "    В staging запрещённые пути:"
-            echo "$forbidden" | sed 's/^/      ! /' >&2
-            git -C "$repo" reset -q
-            return 5
-        fi
-        git -C "$repo" commit -q -m "sync: $slug $(date +%Y-%m-%d_%H:%M)"
-        print_success "    ✓ Коммит создан"
-    else
-        print_gray "    Рабочий каталог чист"
-    fi
+    commit_local_changes "$slug" "$repo" || return $?
 
     local success=0 fail=0 skipped=0
     for remote in "${remotes[@]}"; do
@@ -423,6 +432,7 @@ main() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --all) mode="all"; shift ;;
+            --commit) mode="commit"; shift ;;
             --push) mode="push"; shift ;;
             --pull) mode="pull"; shift ;;
             --remote)
@@ -444,6 +454,7 @@ main() {
                 slug="${2:-}"
                 [ -z "$slug" ] && { print_error "fix требует <slug>"; exit 2; }
                 validate_slug "$slug" || exit 2
+    COMMIT_MSG="$message"
                 fix_project "$slug"
                 exit $?
                 ;;
@@ -481,6 +492,10 @@ main() {
     fi
 
     case "$mode" in
+        commit)
+            commit_local_changes "$slug" "$repo"
+            exit $?
+            ;;
         all)
             sync_project_all_remotes "$slug"
             exit $?

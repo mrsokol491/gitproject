@@ -127,6 +127,14 @@ function buildPanel(slug, groups, state) {
     const pushNone = el('button', 'rp-btn ghost', 'Снять выбор');
     const pushGo = el('button', 'rp-btn push', '⬆ Отправить выбранные');
     pushAll.type = pushNone.type = pushGo.type = 'button';
+    const commitLabel = el('label', 'rp-commit');
+    const commitBox = document.createElement('input');
+    commitBox.type = 'checkbox';
+    commitBox.checked = true;
+    commitBox.addEventListener('change', () => { state.commit = commitBox.checked; });
+    commitLabel.appendChild(commitBox);
+    commitLabel.appendChild(el('span', '', 'Коммитить изменения перед отправкой'));
+    pushFoot.appendChild(commitLabel);
     pushFoot.appendChild(pushCount);
     pushFoot.appendChild(pushAll);
     pushFoot.appendChild(pushNone);
@@ -210,7 +218,7 @@ function buildPanel(slug, groups, state) {
             const resp = await fetch('/api/project_sync_selected.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ slug: slug, action: action, remotes: remotes })
+                body: JSON.stringify({ slug: slug, action: action, remotes: remotes, commit: action === 'push' ? state.commit : false })
             });
             const payload = await resp.json();
             const text = (payload.data && payload.data.log) || payload.error || 'пустой ответ';
@@ -281,7 +289,7 @@ export async function renderRemoteBadges(slug, container) {
             return;
         }
         const groups = dedupe(raw);
-        const state = { push: new Set(), pull: null, busy: false };
+        const state = { push: new Set(), pull: null, busy: false, commit: true };
         const originGroup = groups.find((g) => g.aliases.indexOf('origin') !== -1 && g.exists);
         if (originGroup) { state.pull = originGroup.remote; }
         container.appendChild(buildPanel(slug, groups, state));

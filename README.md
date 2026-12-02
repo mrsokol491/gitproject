@@ -107,10 +107,12 @@ tail -n 20 ~/gitproject/data/workspace-error.log
 | 🌐 Forgejo (Forgejo.org)| ✅ Интегрирована |
 | 🌐 GOSH (gosh.sh) — Git Open Source Hodler| ❌ Не планируется |
 | 🌐 Bitbucket (bitbucket.org)| ❌ Не планируется |
-| 🇷🇺 КОД'ОК (kodok.dev)| ⚠️ В процессе |
+| 🇷🇺 КОД'ОК (kodok.dev)| ❌ Не планируется |
 | 🇷🇺 AppSec.Code (appsec.global/appseccode)| ⚠️ В процессе |
 | 🇷🇺 Fenix (РТК) — (rtk-market.ru/product/fenix)| ⚠️ В процессе |
 | 🇷🇺 КОД (Сфера) — (sferaplatform.ru/kod)| ⚠️ В процессе |
+| 🇷🇺 RedOS (osgit.red-soft.ru)| ❌ Не планируется |
+| 🇷🇺 НИЦ СТРАТКОМ (git.rdecs.org) — Научно-исследовательский центр стратегических коммуникаций (НИЦ Стратком) | ❌ Не планируется |
 
 **Обозначения:**
 · ✅ - Интегрирован
