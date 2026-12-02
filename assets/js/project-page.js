@@ -1,5 +1,5 @@
 // project-page.js — страница проекта и карточка Hub в сайдбаре.
-import { initRemoteBadges } from './remote-badges.js?v=17';
+import { initRemoteBadges } from './remote-badges.js?v=19';
 // Карточка Hub: текстом только текущая версия; стабильная/edge — на кнопках.
 // Правило кнопок (на SHA, не на метках):
 //   - stable: скрыта, когда current уже на stable (current_label === stable.label)

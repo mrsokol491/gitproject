@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 /**
  * Выборочная синхронизация: push на выбранные remote (1..N), pull с одного.
- * POST: {slug, action: "push"|"pull", remotes: ["gitflic", ...]}
+ * POST: {slug, action: "push"|"pull", remotes: [...], commit: bool}
+ * commit=true: перед push коммитит локальные изменения (guard запрещённых путей).
  * Ответ: {ok:true, data:{results:[{remote, ok, log}], log}}
  */
 
@@ -24,6 +25,7 @@ $hubRoot = dirname(__DIR__, 2);
 $slug = trim((string) ($input['slug'] ?? ''));
 $action = (string) ($input['action'] ?? '');
 $remotes = $input['remotes'] ?? [];
+$doCommit = !empty($input['commit']);
 
 if ($slug === '' || preg_match('/^[a-z][a-z0-9_-]{0,49}$/', $slug) !== 1) {
     echo json_encode(['ok' => false, 'error' => 'Некорректный slug', 'error_code' => 'INVALID_SLUG'], JSON_UNESCAPED_UNICODE);
@@ -57,9 +59,31 @@ if (!is_executable($script)) {
     exit(1);
 }
 
+$strip = static function (string $s): string {
+    return (string) preg_replace('/\x1b\[[0-9;]*m/', '', $s);
+};
+
 $results = [];
 $allLog = [];
 $allOk = true;
+
+if ($action === 'push' && $doCommit) {
+    $cmd = 'GIT_TERMINAL_PROMPT=0 timeout 60 ' . escapeshellarg($script) . ' ' . escapeshellarg($slug) . ' --commit 2>&1';
+    $out = [];
+    $exit = 0;
+    exec($cmd, $out, $exit);
+    $log = $strip(implode("\n", $out));
+    $allLog[] = "=== commit (exit " . $exit . ") ===\n" . $log;
+    if ($exit !== 0) {
+        echo json_encode([
+            'ok' => false,
+            'error' => 'Коммит не выполнен (запрещённые пути или ошибка git)',
+            'error_code' => 'COMMIT_FAILED',
+            'data' => ['results' => [], 'log' => implode("\n", $allLog)],
+        ], JSON_UNESCAPED_UNICODE);
+        exit(1);
+    }
+}
 
 foreach ($remotes as $remote) {
     $remote = trim((string) $remote);
@@ -83,7 +107,7 @@ foreach ($remotes as $remote) {
     $output = [];
     $exit = 0;
     exec($cmd, $output, $exit);
-    $log = preg_replace('/\x1b\[[0-9;]*m/', '', implode("\n", $output));
+    $log = $strip(implode("\n", $output));
     $ok = ($exit === 0);
     $allOk = $allOk && $ok;
     $results[] = ['remote' => $remote, 'ok' => $ok, 'log' => $log];

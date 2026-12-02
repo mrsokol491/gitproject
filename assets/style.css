@@ -401,3 +401,5 @@ code, pre, .version-tag, .hub-log, .fm-view, .mp-log { font-family: var(--ws-mon
    поэтому панель должна занимать всю строку (flex-basis 100%). */
 .remote-badges { width: 100%; box-sizing: border-box; }
 .remote-badges > .rp-panel { flex: 1 1 100%; width: 100%; min-width: 0; box-sizing: border-box; }
+.rp-commit { display: inline-flex; align-items: center; gap: 6px; color: #9aa4b2; font-size: .85em; cursor: pointer; user-select: none; }
+.rp-commit input { accent-color: #2563eb; width: 14px; height: 14px; cursor: pointer; }
