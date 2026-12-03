@@ -184,36 +184,39 @@ main() {
         git commit -q -m "$commit_msg"
         print_success "    ✓ Коммит создан: $commit_msg"
 
-        local success=0 fail=0
-        for remote in "${remotes[@]}"; do
-            print_info ""
-            print_info "    Публикация: $branch -> $remote"
-            if git push "$remote" "$branch" 2>&1 | grep -E "Writing objects|up-to-date|fast-forward|remote: Updating references" >/dev/null; then
+    else
+        print_gray "    Рабочий каталог чист — переходу к публикации существующих коммитов"
+    fi
+
+    # --- Push ветки на все remote: всегда, даже если коммитить нечего ---
+    local success=0 fail=0
+    for remote in "${remotes[@]}"; do
+        print_info ""
+        print_info "    Публикация: $branch -> $remote"
+        if git push "$remote" "$branch" 2>&1 | grep -E "Writing objects|up-to-date|fast-forward|remote: Updating references" >/dev/null; then
+            print_success "    ✓ УСПЕХ: hub/$branch -> $remote"
+            success=$((success + 1))
+        else
+            if git push "$remote" "$branch" 2>/dev/null; then
                 print_success "    ✓ УСПЕХ: hub/$branch -> $remote"
                 success=$((success + 1))
             else
-                if git push "$remote" "$branch" 2>/dev/null; then
-                    print_success "    ✓ УСПЕХ: hub/$branch -> $remote"
-                    success=$((success + 1))
-                else
-                    print_error "    ✗ Ошибка push на $remote"
-                    fail=$((fail + 1))
-                fi
+                print_error "    ✗ Ошибка push на $remote"
+                fail=$((fail + 1))
             fi
-        done
-        branch_fail=$fail
+        fi
+    done
+    branch_fail=$fail
 
-        if [ "$fail" -gt 0 ]; then
-            print_warn "    Мульти-push ветки с ошибками: $success успешно, $fail ошибок"
-            if [ -n "$TAG_VERSION" ]; then
-                print_warn "    Тег $TAG_VERSION не опубликован из-за ошибок push ветки"
-            fi
-        else
-            print_success "    Мульти-push ветки завершён: $success remote"
+    if [ "$fail" -gt 0 ]; then
+        print_warn "    Мульти-push ветки с ошибками: $success успешно, $fail ошибок"
+        if [ -n "$TAG_VERSION" ]; then
+            print_warn "    Тег $TAG_VERSION не опубликован из-за ошибок push ветки"
         fi
     else
-        print_gray "    Рабочий каталог чист"
+        print_success "    Мульти-push ветки завершён: $success remote"
     fi
+
 
     # --- Создание и push тега ---
     if [ -n "$TAG_VERSION" ] && [ "$branch_fail" -eq 0 ]; then
