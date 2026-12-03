@@ -5,7 +5,7 @@
 ![Git](https://img.shields.io/badge/Git-2.30%2B-orange)
 ![License](https://img.shields.io/badge/License-Apache%202.0-green)
 
-![GitProject](https://img.shields.io/badge/GitProject-v0.1.8-green)
+![GitProject](https://img.shields.io/badge/GitProject-v0.1.18-green)
 
 **Владелец:** ![https://vk.com/sokol491](https://img.shields.io/badge/sokol491-blue?logo=vk)
 
