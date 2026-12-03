@@ -25,6 +25,58 @@ export ENV_FILE HOSTS_JSON
 load_env
 
 # ============================================================================
+# Очистка устаревших remote (репозиторий не существует на хосте)
+# ============================================================================
+cleanup_stale_remotes() {
+    local repo="$1" slug="$2"
+    local cleaned=0
+    local env_file="$HOME/gitproject/.env"
+    local hosts_json="$HOME/gitproject/config/hosts.json"
+
+    # Получаем список всех remote
+    local -a remotes=()
+    while IFS= read -r r; do
+        [ -n "$r" ] && remotes+=("$r")
+    done < <(git -C "$repo" remote 2>/dev/null)
+
+    [ ${#remotes[@]} -eq 0 ] && return 0
+
+    for remote_name in "${remotes[@]}"; do
+        # Пропускаем origin (legacy) и не-хостовые remote
+        [[ "$remote_name" == "origin" ]] && continue
+        
+        # Проверяем, есть ли этот хост в hosts.json
+        local host_url
+        host_url="$(jq -r --arg id "$remote_name" '.[$id].url_template // empty' "$hosts_json" 2>/dev/null)"
+        [ -z "$host_url" ] && continue
+
+        # Получаем owner из .env
+        local owner_var="${remote_name^^}_PROJECT_USER"
+        local owner
+        owner="$(sed -n "s/^${owner_var}=//p" "$env_file" 2>/dev/null | tail -n 1 | tr -d '\r')"
+        [ -z "$owner" ] && owner="sokol491"
+
+        # Формируем URL
+        local url="${host_url//\{owner\}/$owner}"
+        url="${url//\{slug\}/$slug}"
+
+        # Проверяем существование репозитория
+        if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true timeout 6 \
+             git ls-remote --heads "$url" >/dev/null 2>&1; then
+            # Репозитория нет — удаляем remote
+            if git -C "$repo" remote remove "$remote_name" 2>/dev/null; then
+                print_info "    ✗ Удалён remote: $remote_name (репозиторий не существует)"
+                ((cleaned++))
+            fi
+        fi
+    done
+
+    if [ "$cleaned" -gt 0 ]; then
+        print_success "    ✓ Очищено remote: $cleaned"
+    fi
+}
+
+# ============================================================================
 # Автодобавление remote проекта из .env (<PREFIX>_PROJECT_TOKEN)
 # ============================================================================
 ensure_project_remotes_from_env() {
@@ -191,6 +243,7 @@ sync_project_all_remotes() {
     print_header "==> Мульти-синхронизация: $slug (все remote)"
     print_info "    Ветка: $branch"
 
+    cleanup_stale_remotes "$repo" "$slug"
     ensure_project_remotes_from_env "$repo" "$slug"
 
     local -a remotes=()
