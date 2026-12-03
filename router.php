@@ -140,6 +140,23 @@ if (str_starts_with($uri, '/hub/project/')) {
     }
 }
 
+// --- 2.5) Хаб-роутер: /hub/... -> корневой index.php ----------------------
+if ($uri === '/hub' || str_starts_with($uri, '/hub/')) {
+    $file = $hubRoot . '/index.php';
+    if (is_file($file)) {
+        $_SERVER['HUB_ROOT']         = $hubRoot;
+        $_SERVER['SCRIPT_FILENAME']  = $file;
+        $_SERVER['SCRIPT_NAME']      = '/index.php';
+        $_SERVER['PHP_SELF']         = $uri;
+        require $file;
+        return true;
+    }
+    http_response_code(404);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "404 Not Found: hub index.php missing\n";
+    return true;
+}
+
 // --- 3) Разбор /<slug>/<path...> --------------------------------------------
 $parts   = explode('/', trim($uri, '/'));
 $slug    = (string) ($parts[0] ?? '');

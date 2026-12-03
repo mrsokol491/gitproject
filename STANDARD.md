@@ -14,7 +14,7 @@ blob/tree URL с query-параметрами для аудита структу
 Токены и секреты: только с ограниченными правами и сроком жизни; никогда в коде, репозитории и ответах.
 
 2. PHP и код
-PHP 8.1+, declare(strict_types=1); в каждом файле.
+PHP 8.3+, declare(strict_types=1); в каждом файле.
 PSR-12, PSR-4, Composer обязателен даже без зависимостей.
 Namespace: App\\ → src/.
 Слои: Controller (тонкий) → Service (логика) → Repository (данные).
@@ -23,7 +23,7 @@ UTF-8 везде, включая кириллицу в PDF.
 Минимальный composer.json:
 {
     "require": {
-        "php": ">=8.1",
+        "php": ">=8.3",
         "ext-pdo": "*",
         "ext-sqlite3": "*"
     },
@@ -139,7 +139,7 @@ Login: rate-limit, lockout 5 попыток / 15 минут, аудит в secur
 Вывод экранировать (textContent/escape), innerHTML с пользовательскими данными запрещён; CSP: default-src 'self'; script-src 'self'.
 HTTP в LAN: риск зафиксирован; TLS при возможности.
 Защита от PHP2Shell (CVE-2026-109618/9):
-- Использовать только патчные версии PHP (>= 8.1.33, 8.2.25, 8.3.12, 8.4.0+).
+- Использовать только патчные версии PHP (>= 8.3.12, 8.4.0+).
 - Отключить `allow_url_include` и `cgi.fix_pathinfo`.
 - Блокировать shell-функции в `php.ini` (`disable_functions`).
 
