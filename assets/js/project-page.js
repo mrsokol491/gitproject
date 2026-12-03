@@ -178,7 +178,7 @@ if (slug) {
       const op = btn.dataset.op;
       btn.disabled = true;
       hide('status-box');
-      showLog($('git-log'), op + '...');
+      showCompactLog($('git-log'), op + '...');
       const mode = op === 'merge' ? 'all' : op;
       const remote = op === 'pull' ? (document.body.dataset.remote || 'origin') : '';
       const r = await api('/api/sync.php', {
@@ -186,7 +186,7 @@ if (slug) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug, mode, remote }),
       });
-      showLog($('git-log'), (r.ok ? '✅ Успех\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
+      showCompactLog($('git-log'), (r.ok ? '✅ Успех\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
       btn.disabled = false;
     });
   });
@@ -348,106 +348,136 @@ if (slug) {
   // --- Сканирование проекта по всем хостам (кэш + live) ---
   const projRemote = document.body.dataset.remote || 'origin';
 
+  // --- Сканирование проекта по всем хостам (кэш + live) ---
+  let lastScan = null; // кэш данных сканирования для кнопок pull/push
+
+  // Компактный лог: только важное, полный - в свёрнутом details
+  function showCompactLog(el, text) {
+    if (!el) { return; }
+    el.hidden = false;
+    const all = String(text).split('\n');
+    const key = all.filter((l) => /[✓✗⚠]|УСПЕХ|Ошибка|ошибок|успешно|пропущено|Завершено/.test(l));
+    el.textContent = (key.length ? key : all.slice(-4)).join('\n');
+    let det = el.nextElementSibling;
+    if (!det || !det.classList.contains('log-full')) {
+      det = document.createElement('details');
+      det.className = 'log-full';
+      det.innerHTML = '<summary style="cursor:pointer;color:var(--muted,#94a3b8);font-size:.8rem;">Полный лог</summary><pre class="hub-log" style="margin:.4rem 0 0;"></pre>';
+      el.parentNode.insertBefore(det, el.nextSibling);
+    }
+    det.querySelector('pre').textContent = text;
+  }
+
   async function scanProjectCheck(force) {
     const box = $('proj-update');
     const text = $('proj-update-text');
     if (!box || !text) { return; }
     box.hidden = false;
-    text.textContent = force ? 'Сканирование хостов…' : 'Загрузка кэша…';
+    text.textContent = force ? 'Сканирование...' : 'Загрузка...';
 
     const url = '/api/scan-project.php' + (force ? '' : '?slug=' + encodeURIComponent(slug));
     const options = force
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug }) }
       : {};
-
     const r = await api(url, options);
     if (!r.ok) { text.textContent = '✗ ' + r.error; return; }
 
     const d = r.data;
+    const pull = $('proj-pull');
+    const push = $('proj-push');
     if (!d.status) {
-      text.innerHTML = '<div class="sync-status"><span class="sync-icon sync-none">⚪ Сканирование ещё не выполнялось</span></div>'
-        + '<p class="mp-stats-note">Нажмите «Проверить сервер» для live-сканирования.</p>';
-      const pull = $('proj-pull');
-      const push = $('proj-push');
+      text.innerHTML = '<span class="sync-icon sync-none">⚪ Ещё не сканировалось</span>';
       if (pull) { pull.hidden = true; }
       if (push) { push.hidden = true; }
       return;
     }
 
     const s = d.status.summary || {};
-    const overall = s.missing > 0 && s.synced === 0
-      ? { text: 'Remote не настроен', cls: 'none' }
-      : s.diverged > 0
-      ? { text: 'Истории расходятся (' + s.diverged + ')', cls: 'warn' }
-      : s.behind > 0
-      ? { text: 'Есть обновления (' + s.behind + ')', cls: 'warn' }
-      : s.ahead > 0
-      ? { text: 'Локально впереди (' + s.ahead + ')', cls: 'warn' }
-      : { text: 'Синхронизировано', cls: 'ok' };
+    const hosts = d.status.hosts || [];
+    const active = hosts.filter((h) => h.status !== 'missing');
+    const missing = hosts.filter((h) => h.status === 'missing');
+    const RU = { synced: 'синхронно', behind: 'отстаёт', ahead: 'впереди', diverged: 'расходится', remote_only: 'только сервер', error: 'ошибка' };
 
-    let html = '<div class="version-row">'
-      + '<div class="version-item"><span class="info-label">Сводка</span>'
-      + '<span class="info-value">synced=' + s.synced + ' behind=' + s.behind
-      + ' ahead=' + s.ahead + ' diverged=' + s.diverged + ' missing=' + s.missing + '</span></div>'
-      + '</div>'
-      + '<div class="sync-status"><span class="sync-icon sync-' + overall.cls + '">' + overall.text + '</span></div>'
-      + '<p class="mp-stats-note">Источник: ' + (d.source === 'live' ? 'live-сканирование' : 'кэш')
-      + (d.status.scanned_at ? ', обновлено: ' + d.status.scanned_at : '') + '</p>';
+    const parts = [];
+    if (s.synced) { parts.push('✓ синхронно: ' + s.synced); }
+    if (s.behind) { parts.push('⬇ обновления: ' + s.behind); }
+    if (s.ahead) { parts.push('⬆ впереди: ' + s.ahead); }
+    if (s.diverged) { parts.push('⚠ расходятся: ' + s.diverged); }
+    if (s.missing) { parts.push('нет репо: ' + s.missing); }
 
-    if (d.status.hosts && d.status.hosts.length > 0) {
-      html += '<table style="width:100%;margin-top:0.75rem;border-collapse:collapse;">'
-        + '<thead><tr style="border-bottom:1px solid var(--border, #334155);">'
-        + '<th style="text-align:left;padding:0.5rem;">Хост</th>'
-        + '<th style="text-align:left;padding:0.5rem;">Статус</th>'
-        + '<th style="text-align:left;padding:0.5rem;">Local</th>'
-        + '<th style="text-align:left;padding:0.5rem;">Remote</th>'
-        + '</tr></thead><tbody>';
-      d.status.hosts.forEach((h) => {
-        const cls = h.status === 'synced' ? 'ok' : h.status === 'missing' ? 'none' : 'warn';
+    let html = '<div class="sync-status" style="font-size:.9rem;">' + parts.join(' · ') + '</div>'
+      + '<p class="mp-stats-note" style="margin:.2rem 0 .4rem;">'
+      + (d.source === 'live' ? 'live' : 'кэш') + ' · ' + (d.status.scanned_at || '') + '</p>';
+
+    if (active.length) {
+      html += '<table style="width:100%;border-collapse:collapse;font-size:.85rem;">'
+        + '<thead><tr style="border-bottom:1px solid var(--border,#334155);color:var(--muted,#94a3b8);">'
+        + '<th style="text-align:left;padding:.3rem .5rem;">Хост</th>'
+        + '<th style="text-align:left;padding:.3rem .5rem;">Статус</th>'
+        + '<th style="text-align:left;padding:.3rem .5rem;">Локально</th>'
+        + '<th style="text-align:left;padding:.3rem .5rem;">Сервер</th></tr></thead><tbody>';
+      active.forEach((h) => {
+        const cls = h.status === 'synced' ? 'ok' : 'warn';
         const l = (h.local_sha || '').slice(0, 7) || '—';
         const rr = (h.remote_sha || '').slice(0, 7) || '—';
-        html += '<tr style="border-bottom:1px solid var(--border, #334155);">'
-          + '<td style="padding:0.5rem;"><strong>' + escapeHtml(h.host) + '</strong></td>'
-          + '<td style="padding:0.5rem;"><span class="sync-icon sync-' + cls + '">' + h.status + '</span></td>'
-          + '<td style="padding:0.5rem;"><code>' + l + '</code></td>'
-          + '<td style="padding:0.5rem;"><code>' + rr + '</code></td>'
-          + '</tr>';
+        html += '<tr style="border-bottom:1px solid var(--border,#334155);">'
+          + '<td style="padding:.3rem .5rem;"><strong>' + escapeHtml(h.host) + '</strong></td>'
+          + '<td style="padding:.3rem .5rem;"><span class="sync-icon sync-' + cls + '">' + (RU[h.status] || h.status) + '</span></td>'
+          + '<td style="padding:.3rem .5rem;"><code>' + escapeHtml(l) + '</code></td>'
+          + '<td style="padding:.3rem .5rem;"><code>' + escapeHtml(rr) + '</code></td></tr>';
       });
       html += '</tbody></table>';
     }
 
+    if (missing.length) {
+      html += '<details style="margin-top:.4rem;"><summary style="cursor:pointer;color:var(--muted,#94a3b8);font-size:.8rem;">'
+        + 'Нет репозитория на ' + missing.length + ' хостах</summary>'
+        + '<p style="font-size:.8rem;color:var(--muted,#94a3b8);margin:.3rem 0;">'
+        + missing.map((h) => escapeHtml(h.host)).join(' · ') + '</p></details>';
+    }
+
+    const hasBehind = hosts.some((h) => h.status === 'behind');
+    const hasAhead = hosts.some((h) => h.status === 'ahead');
+    const hasDiverged = hosts.some((h) => h.status === 'diverged');
+    if (hasDiverged && !hasBehind) {
+      html += '<p class="mp-stats-note" style="margin:.3rem 0;">Истории разошлись — используйте «Merge (все remote)».</p>';
+    }
     text.innerHTML = html;
 
-    const pull = $('proj-pull');
-    const push = $('proj-push');
-    if (pull) { pull.hidden = !(s.behind > 0 || s.diverged > 0); }
-    if (push) { push.hidden = !(s.ahead > 0 || s.diverged > 0); }
+    if (pull) {
+      pull.hidden = !hasBehind;
+      const bh = (hosts.find((h) => h.status === 'behind') || {}).host || 'gitflic';
+      pull.dataset.remote = bh;
+      pull.textContent = '⬇ Обновить (' + bh + ')';
+    }
+    if (push) { push.hidden = !(hasAhead || hasDiverged); }
   }
 
   on('proj-check', 'click', () => scanProjectCheck(true));
   on('proj-pull', 'click', async () => {
     const btn = $('proj-pull');
+    const remote = btn.dataset.remote || 'gitflic';
     btn.disabled = true;
-    showLog($('proj-log'), 'Обновление из ' + projRemote + '…');
+    showCompactLog($('proj-log'), 'Обновление из ' + remote + '...');
     const r = await api('/api/sync.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, mode: 'pull', remote: projRemote }),
+      body: JSON.stringify({ slug, mode: 'pull', remote }),
     });
-    showLog($('proj-log'), (r.ok ? '✅ Обновлено\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
+    showCompactLog($('proj-log'), (r.ok ? '✅ Обновлено\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
     btn.disabled = false;
     scanProjectCheck(true);
   });
   on('proj-push', 'click', async () => {
     const btn = $('proj-push');
     btn.disabled = true;
-    showLog($('proj-log'), 'Публикация на все remote…');
+    showCompactLog($('proj-log'), 'Публикация...');
     const r = await api('/api/sync.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, mode: 'push' }),
+      body: JSON.stringify({ slug, mode: 'all' }),
     });
-    showLog($('proj-log'), (r.ok ? '✅ Опубликовано\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
+    showCompactLog($('proj-log'), (r.ok ? '✅ Опубликовано\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
     btn.disabled = false;
     scanProjectCheck(true);
   });

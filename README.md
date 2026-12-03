@@ -5,7 +5,9 @@
 ![Git](https://img.shields.io/badge/Git-2.30%2B-orange)
 ![License](https://img.shields.io/badge/License-Apache%202.0-green)
 
-**Владелец:** Александр (@sokol491)
+![GitProject](https://img.shields.io/badge/GitProject-v0.1.8-green)
+
+**Владелец:** ![https://vk.com/sokol491](https://img.shields.io/badge/sokol491-blue?logo=vk)
 
 ## 📌 О проекте
 Универсальная оболочка-хаб для работы с репозиториями на нескольких Git-хостах. Поддерживает российские и международные платформы, включая GitVerse, GitFlic, SourceCraft, Mos.hub, GitHub, GitLab и другие.
