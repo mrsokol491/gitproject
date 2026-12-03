@@ -125,7 +125,7 @@ scan_host() {
 
     local i=0
     for slug in "${slugs[@]}"; do
-        probe_one "$host_id" "$slug" "$tmpdir/$i.json" &
+        probe_one "$host_id" "$slug" "$tmpdir/${host_id}.json" &
         i=$((i+1))
         if (( i % PROJECT_PARALLEL == 0 )); then wait; fi
     done
@@ -183,7 +183,7 @@ scan_single_project() {
 
     local i=0
     for host_id in "${hosts[@]}"; do
-        probe_one "$host_id" "$slug" "$tmpdir/$i.json" &
+        probe_one "$host_id" "$slug" "$tmpdir/${host_id}.json" &
         i=$((i+1))
         if (( i % PROJECT_PARALLEL == 0 )); then wait; fi
     done
