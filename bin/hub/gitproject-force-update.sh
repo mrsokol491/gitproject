@@ -194,11 +194,66 @@ main() {
     fi
     git reset --hard "$new_sha" >&2
 
+
+    migrate_credential_helper
     log_event "force-update ok: $branch ${old_sha:0:7} -> ${new_sha:0:7} (backup: ${backup_branch:-нет})"
     print_success "✓ УСПЕХ: '$branch' принудительно обновлена из GitVerse до $(git log -1 --format='%h %s' "$new_sha")"
     if [ -n "$backup_branch" ] && [ "$old_sha" != "$new_sha" ]; then
         print_info "    Откат при необходимости: git reset --hard '$backup_branch'"
     fi
+
+# --- Миграция credential.helper после реструктуризации bin/ ---
+migrate_credential_helper() {
+    local old_path="bin/git-credential-multi.sh"
+    local new_path="bin/lib/git-credential-multi.sh"
+    local migrated=0
+
+    if [ -f "$HUB_ROOT/$old_path" ]; then
+        return 0
+    fi
+
+    if [ ! -f "$HUB_ROOT/$new_path" ]; then
+        return 0
+    fi
+
+    local global_helper
+    global_helper="$(git config --global credential.helper 2>/dev/null || true)"
+    if [[ "$global_helper" == *"$old_path"* ]]; then
+        local new_global="${global_helper//$old_path/$new_path}"
+        git config --global credential.helper "$new_global"
+        print_info "    ✓ Мигрирован global credential.helper"
+        migrated=$((migrated + 1))
+    fi
+
+    local hub_helper
+    hub_helper="$(git -C "$HUB_ROOT" config credential.helper 2>/dev/null || true)"
+    if [[ "$hub_helper" == *"$old_path"* ]]; then
+        local new_hub="${hub_helper//$old_path/$new_path}"
+        git -C "$HUB_ROOT" config credential.helper "$new_hub"
+        print_info "    ✓ Мигрирован hub credential.helper"
+        migrated=$((migrated + 1))
+    fi
+
+    if [ -d "$HUB_ROOT/projects" ]; then
+        for proj_dir in "$HUB_ROOT/projects"/*/; do
+            [ -d "$proj_dir/.git" ] || continue
+            local proj_helper
+            proj_helper="$(git -C "$proj_dir" config credential.helper 2>/dev/null || true)"
+            if [[ "$proj_helper" == *"$old_path"* ]]; then
+                local new_proj="${proj_helper//$old_path/$new_path}"
+                git -C "$proj_dir" config credential.helper "$new_proj"
+                local proj_name
+                proj_name="$(basename "$proj_dir")"
+                print_info "    ✓ Мигрирован $proj_name credential.helper"
+                migrated=$((migrated + 1))
+            fi
+        done
+    fi
+
+    if [ "$migrated" -gt 0 ]; then
+        print_success "    Миграция credential.helper завершена: $migrated конфигов"
+    fi
+}
 }
 
 # Весь файл парсится до вызова main: безопасно, даже если reset --hard

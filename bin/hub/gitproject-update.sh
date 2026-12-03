@@ -65,6 +65,64 @@ if [ -z "$COMMON_DIFF" ] && [ -z "$DIRTY" ]; then
   mkdir -p "$HUB/data"
   printf '%s\n' "$TARGET_LABEL" > "$HUB/data/version.txt"
   log "✓ Уже на $TARGET_LABEL (общие файлы совпадают), метка записана"
+
+# --- Миграция credential.helper после реструктуризации bin/ ---
+migrate_credential_helper() {
+    local old_path="bin/git-credential-multi.sh"
+    local new_path="bin/lib/git-credential-multi.sh"
+    local migrated=0
+
+    # Если старый путь ещё существует — миграция не нужна
+    if [ -f "$HUB/$old_path" ]; then
+        return 0
+    fi
+
+    # Если новый путь не существует — нечего мигрировать
+    if [ ! -f "$HUB/$new_path" ]; then
+        return 0
+    fi
+
+    # Мигрируем global config
+    local global_helper
+    global_helper="$(git config --global credential.helper 2>/dev/null || true)"
+    if [[ "$global_helper" == *"$old_path"* ]]; then
+        local new_global="${global_helper//$old_path/$new_path}"
+        git config --global credential.helper "$new_global"
+        log "✓ Мигрирован global credential.helper"
+        migrated=$((migrated + 1))
+    fi
+
+    # Мигрируем hub repo config
+    local hub_helper
+    hub_helper="$(git -C "$HUB" config credential.helper 2>/dev/null || true)"
+    if [[ "$hub_helper" == *"$old_path"* ]]; then
+        local new_hub="${hub_helper//$old_path/$new_path}"
+        git -C "$HUB" config credential.helper "$new_hub"
+        log "✓ Мигрирован hub credential.helper"
+        migrated=$((migrated + 1))
+    fi
+
+    # Мигрируем per-project configs
+    if [ -d "$HUB/projects" ]; then
+        for proj_dir in "$HUB/projects"/*/; do
+            [ -d "$proj_dir/.git" ] || continue
+            local proj_helper
+            proj_helper="$(git -C "$proj_dir" config credential.helper 2>/dev/null || true)"
+            if [[ "$proj_helper" == *"$old_path"* ]]; then
+                local new_proj="${proj_helper//$old_path/$new_path}"
+                git -C "$proj_dir" config credential.helper "$new_proj"
+                local proj_name
+                proj_name="$(basename "$proj_dir")"
+                log "✓ Мигрирован $proj_name credential.helper"
+                migrated=$((migrated + 1))
+            fi
+        done
+    fi
+
+    if [ "$migrated" -gt 0 ]; then
+        log "✓ Миграция credential.helper завершена: $migrated конфигов"
+    fi
+}
   refresh_marketplace_hub
   exit 0
 fi
