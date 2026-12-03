@@ -31,8 +31,8 @@ chmod 600 .env
 
 ### 3. Права на скрипты и подключение credential helper
 ```bash
-chmod 700 bin/git-credential-multi.sh bin/git-project-*.sh
-git config --global credential.helper "$HOME/gitproject/bin/git-credential-multi.sh"
+chmod 700 bin/lib/git-credential-multi.sh bin/*
+git config --global credential.helper "$HOME/gitproject/bin/lib/git-credential-multi.sh"
 git config --global user.name "Ваше Имя"
 git config --global user.email "ваш_email@example.com"
 ```
@@ -56,12 +56,12 @@ sudo loginctl enable-linger $USER
 ### 6. Клонирование проектов в контейнер
 ```bash
 git clone https://gitverse.ru/<owner>/<slug>.git ~/gitproject/projects/<slug>
-~/gitproject/bin/git-project-sync.sh fix
+~/gitproject/bin/lib/project/gitproject-sync.sh fix
 ```
 
 **Обновление окружения хаба** — только из репозитория Sokol491 на GitVerse:
 ```bash
-~/gitproject/bin/git-project-pull.sh
+~/gitproject/bin/hub/gitproject-update.sh
 ```
 
 <details>

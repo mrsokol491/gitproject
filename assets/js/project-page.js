@@ -167,7 +167,7 @@ if ($('hub-update') && $('hub-check') && $('hub-stable') && $('hub-edge')) {
       if (rr.ok) { hubStatus(); }
     });
   }
-  hubStatus(true);
+  hubStatus(false);
 }
 
 // --- Кнопки страницы проекта ---------------------------------------------------
@@ -345,49 +345,86 @@ if (slug) {
     }
   });
 
-  // --- Единый живой блок сравнения с сервером ---
+  // --- Сканирование проекта по всем хостам (кэш + live) ---
   const projRemote = document.body.dataset.remote || 'origin';
-  async function projCheck(force) {
+
+  async function scanProjectCheck(force) {
     const box = $('proj-update');
     const text = $('proj-update-text');
     if (!box || !text) { return; }
     box.hidden = false;
-    text.textContent = force ? 'Проверка сервера (fetch)…' : 'Проверка…';
-    const r = await api('/api/project_actions.php?action=check&slug=' + encodeURIComponent(slug) + (force ? '&force=1' : ''));
+    text.textContent = force ? 'Сканирование хостов…' : 'Загрузка кэша…';
+
+    const url = '/api/scan-project.php' + (force ? '' : '?slug=' + encodeURIComponent(slug));
+    const options = force
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug }) }
+      : {};
+
+    const r = await api(url, options);
     if (!r.ok) { text.textContent = '✗ ' + r.error; return; }
+
     const d = r.data;
-    const pull = $('proj-pull');
-    const push = $('proj-push');
-    if (d.state === 'no-remote') {
-      text.innerHTML = '<div class="sync-status"><span class="sync-icon sync-none">⚪ Remote не настроен</span></div>'
-        + '<p class="mp-stats-note">Remote не настроен. <a href="/?view=hosts" title="Добавить хост">Добавить хост →</a></p>';
+    if (!d.status) {
+      text.innerHTML = '<div class="sync-status"><span class="sync-icon sync-none">⚪ Сканирование ещё не выполнялось</span></div>'
+        + '<p class="mp-stats-note">Нажмите «Проверить сервер» для live-сканирования.</p>';
+      const pull = $('proj-pull');
+      const push = $('proj-push');
       if (pull) { pull.hidden = true; }
       if (push) { push.hidden = true; }
       return;
     }
-    const L = d.local ? d.local.sha + ' · ' + d.local.date : '—';
-    const S = d.server ? d.server.sha + ' · ' + d.server.date : '—';
-    let cls = 'none';
-    let label = '⚪ Ветки на сервере нет';
-    if (d.state === 'synced') { cls = 'ok'; label = '✅ Синхронизировано'; }
-    else if (d.state === 'behind') { cls = 'warn'; label = '⚠️ Сервер новее на ' + d.behind + ' коммит(ов) — доступно обновление'; }
-    else if (d.state === 'ahead') { cls = 'warn'; label = '⚠️ Локальная новее на ' + d.ahead + ' коммит(ов) — можно опубликовать'; }
-    else if (d.state === 'diverged') { cls = 'warn'; label = '⚠️ Истории разошлись: ↓' + d.behind + ' ↑' + d.ahead; }
-    text.innerHTML = '<div class="version-row">'
-      + '<div class="version-item"><span class="info-label">Локальная' + (d.branch ? ' (' + escapeHtml(d.branch) + ')' : '') + '</span>'
-      + '<span class="info-value version-tag">' + escapeHtml(L) + '</span></div>'
-      + '<div class="version-item"><span class="info-label">Git-сервер' + (d.remote ? ' (' + escapeHtml(d.remote) + ')' : '') + '</span>'
-      + '<span class="info-value version-tag">' + escapeHtml(S) + '</span></div>'
+
+    const s = d.status.summary || {};
+    const overall = s.missing > 0 && s.synced === 0
+      ? { text: 'Remote не настроен', cls: 'none' }
+      : s.diverged > 0
+      ? { text: 'Истории расходятся (' + s.diverged + ')', cls: 'warn' }
+      : s.behind > 0
+      ? { text: 'Есть обновления (' + s.behind + ')', cls: 'warn' }
+      : s.ahead > 0
+      ? { text: 'Локально впереди (' + s.ahead + ')', cls: 'warn' }
+      : { text: 'Синхронизировано', cls: 'ok' };
+
+    let html = '<div class="version-row">'
+      + '<div class="version-item"><span class="info-label">Сводка</span>'
+      + '<span class="info-value">synced=' + s.synced + ' behind=' + s.behind
+      + ' ahead=' + s.ahead + ' diverged=' + s.diverged + ' missing=' + s.missing + '</span></div>'
       + '</div>'
-      + '<div class="sync-status"><span class="sync-icon sync-' + cls + '">' + label + '</span></div>'
-      + (d.fetched ? '' : '<p class="mp-stats-note">Кэш проверки ≤15 мин; кнопка «Проверить сервер» делает свежий fetch.</p>');
-    if (pull) {
-      pull.hidden = !(d.state === 'behind' || d.state === 'diverged');
-      pull.textContent = '⬇ Обновить из сервера (' + d.remote + ')';
+      + '<div class="sync-status"><span class="sync-icon sync-' + overall.cls + '">' + overall.text + '</span></div>'
+      + '<p class="mp-stats-note">Источник: ' + (d.source === 'live' ? 'live-сканирование' : 'кэш')
+      + (d.status.scanned_at ? ', обновлено: ' + d.status.scanned_at : '') + '</p>';
+
+    if (d.status.hosts && d.status.hosts.length > 0) {
+      html += '<table style="width:100%;margin-top:0.75rem;border-collapse:collapse;">'
+        + '<thead><tr style="border-bottom:1px solid var(--border, #334155);">'
+        + '<th style="text-align:left;padding:0.5rem;">Хост</th>'
+        + '<th style="text-align:left;padding:0.5rem;">Статус</th>'
+        + '<th style="text-align:left;padding:0.5rem;">Local</th>'
+        + '<th style="text-align:left;padding:0.5rem;">Remote</th>'
+        + '</tr></thead><tbody>';
+      d.status.hosts.forEach((h) => {
+        const cls = h.status === 'synced' ? 'ok' : h.status === 'missing' ? 'none' : 'warn';
+        const l = (h.local_sha || '').slice(0, 7) || '—';
+        const rr = (h.remote_sha || '').slice(0, 7) || '—';
+        html += '<tr style="border-bottom:1px solid var(--border, #334155);">'
+          + '<td style="padding:0.5rem;"><strong>' + escapeHtml(h.host) + '</strong></td>'
+          + '<td style="padding:0.5rem;"><span class="sync-icon sync-' + cls + '">' + h.status + '</span></td>'
+          + '<td style="padding:0.5rem;"><code>' + l + '</code></td>'
+          + '<td style="padding:0.5rem;"><code>' + rr + '</code></td>'
+          + '</tr>';
+      });
+      html += '</tbody></table>';
     }
-    if (push) { push.hidden = !(d.state === 'ahead' || d.state === 'diverged'); }
+
+    text.innerHTML = html;
+
+    const pull = $('proj-pull');
+    const push = $('proj-push');
+    if (pull) { pull.hidden = !(s.behind > 0 || s.diverged > 0); }
+    if (push) { push.hidden = !(s.ahead > 0 || s.diverged > 0); }
   }
-  on('proj-check', 'click', () => projCheck(true));
+
+  on('proj-check', 'click', () => scanProjectCheck(true));
   on('proj-pull', 'click', async () => {
     const btn = $('proj-pull');
     btn.disabled = true;
@@ -399,7 +436,7 @@ if (slug) {
     });
     showLog($('proj-log'), (r.ok ? '✅ Обновлено\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
     btn.disabled = false;
-    projCheck(true);
+    scanProjectCheck(true);
   });
   on('proj-push', 'click', async () => {
     const btn = $('proj-push');
@@ -412,9 +449,9 @@ if (slug) {
     });
     showLog($('proj-log'), (r.ok ? '✅ Опубликовано\n' : '❌ ' + r.error + '\n') + (r.data?.log || ''));
     btn.disabled = false;
-    projCheck(true);
+    scanProjectCheck(true);
   });
-  projCheck(false);
+  scanProjectCheck(false);
 }
 // --- Статус репозитория: дедупликация alias-remote + человекочитаемые имена ---
 // Перехват кнопки git-status: cloneNode снимает старый listener, новый рендерит
