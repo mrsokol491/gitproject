@@ -115,6 +115,7 @@ tail -n 20 ~/gitproject/data/workspace-error.log
 | 🇷🇺 КОД (Сфера) — (sferaplatform.ru/kod)| ❌ Не планируется |
 | 🇷🇺 RedOS (osgit.red-soft.ru)| ❌ Не планируется |
 | 🇷🇺 НИЦ СТРАТКОМ (git.rdecs.org) — Научно-исследовательский центр стратегических коммуникаций (НИЦ Стратком) | ❌ Не планируется |
+| 🌐 Huggingface (huggingface.co) | ⚠️ Не планируется |
 
 **Обозначения:**
 · ✅ - Интегрирован
@@ -139,6 +140,7 @@ tail -n 20 ~/gitproject/data/workspace-error.log
 - 🌐 [Codeberg](https://codeberg.org/mrsokol491/gitproject)
 - 🌐 [Gitea](https://gitea.com/mrsokol491/gitproject)
 - 🌐 [Forgejo](https://v17.next.forgejo.org/sokol491/gitproject)
+- 🌐 ⚠️[Huggingface](https://huggingface.co/datasets/Sokol491/gitproject)
 
 </details>
 
