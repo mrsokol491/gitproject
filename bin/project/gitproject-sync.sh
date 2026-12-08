@@ -60,14 +60,24 @@ cleanup_stale_remotes() {
         local url="${host_url//\{owner\}/$owner}"
         url="${url//\{slug\}/$slug}"
 
-        # Проверяем существование репозитория
-        if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true timeout 6 \
-             git ls-remote --heads "$url" >/dev/null 2>&1; then
-            # Репозитория нет — удаляем remote
-            if git -C "$repo" remote remove "$remote_name" 2>/dev/null; then
-                print_info "    ✗ Удалён remote: $remote_name (репозиторий не существует)"
-                ((cleaned++))
-            fi
+        # Probe: удаляем remote ТОЛЬКО при подтверждённом отсутствии репозитория.
+        # Сбой сети/таймаут/auth не является доказательством отсутствия.
+        local probe_err probe_rc
+        probe_err="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true timeout 6 \
+            git ls-remote --heads "$url" 2>&1 >/dev/null)"
+        probe_rc=$?
+        if [ "$probe_rc" -ne 0 ]; then
+            case "$probe_err" in
+                *"not found"*|*"Not Found"*|*"404"*|*"does not exist"*|*"не найден"*)
+                    if git -C "$repo" remote remove "$remote_name" 2>/dev/null; then
+                        print_info "    ✗ Удалён remote: $remote_name (репозиторий не существует)"
+                        ((cleaned++))
+                    fi
+                    ;;
+                *)
+                    print_warn "    ⚠ $remote_name: probe не подтвердил отсутствие (сеть/auth/таймаут), remote сохранён"
+                    ;;
+            esac
         fi
     done
 
