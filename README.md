@@ -7,7 +7,7 @@
 
 ![GitProject](https://badge.containerapps.ru/GitProject-v0.1.18-green?style=plastic)
 
-**Владелец:** ![VK](https://badge.containerapps.ru/sokol491-blue-vk)
+**Владелец:** ![channel](https://badge.containerapps.ru/channel-sokol491-blue-vk?style=plastic&labelColor=black)
 
 ## 📌 О проекте
 Универсальная оболочка-хаб для работы с репозиториями на нескольких Git-хостах. Поддерживает российские и международные платформы, включая GitVerse, GitFlic, SourceCraft, Mos.hub, GitHub, GitLab и другие.
