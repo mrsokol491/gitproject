@@ -79,6 +79,47 @@ cleanup_stale_remotes() {
 # ============================================================================
 # Автодобавление remote проекта из .env (<PREFIX>_PROJECT_TOKEN)
 # ============================================================================
+# ============================================================================
+# Выравнивание локальной ветки с remote ПЕРЕД пушем (канон migrate-between-hosts)
+# отстаёт -> fast-forward pull; расходится/несвязанные -> merge -X ours; без force
+# ============================================================================
+align_one_remote() {
+    local repo="$1" remote="$2" branch="$3"
+    local ref="refs/remotes/$remote/$branch"
+
+    if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true timeout 20 \
+         git -C "$repo" fetch "$remote" "$branch" >/dev/null 2>&1; then
+        print_warn "    ⚪ $remote: fetch не удался, выравнивание пропущено"
+        return 0
+    fi
+    git -C "$repo" show-ref --verify --quiet "$ref" || return 0
+
+    local local_sha remote_sha mb
+    local_sha="$(git -C "$repo" rev-parse "$branch" 2>/dev/null || true)"
+    remote_sha="$(git -C "$repo" rev-parse "$ref" 2>/dev/null || true)"
+    [ -z "$local_sha" ] || [ -z "$remote_sha" ] && return 0
+    [ "$local_sha" = "$remote_sha" ] && return 0
+
+    mb="$(git -C "$repo" merge-base "$local_sha" "$remote_sha" 2>/dev/null || true)"
+    if [ "$mb" = "$remote_sha" ]; then
+        return 0
+    elif [ "$mb" = "$local_sha" ]; then
+        if git -C "$repo" merge --ff-only "$ref" >/dev/null 2>&1; then
+            print_info "    ⬇ $remote: сервер новее, локаль обновлена (fast-forward)"
+        else
+            print_warn "    ⚠ $remote: fast-forward не удался, push может быть отклонён"
+        fi
+    else
+        if git -C "$repo" merge -X ours "$ref" -m "merge: $remote history into $branch" >/dev/null 2>&1 \
+           || git -C "$repo" merge --allow-unrelated-histories -X ours "$ref" -m "merge: $remote (unrelated) into $branch" >/dev/null 2>&1; then
+            print_info "    🔀 $remote: истории объединены, приоритет локальной версии"
+        else
+            print_warn "    ⚠ $remote: конфликт не разрешён автоматически, push будет отклонён"
+        fi
+    fi
+    return 0
+}
+
 ensure_project_remotes_from_env() {
     local repo="$1" slug="$2"
     local added=0 norepo=0
@@ -267,6 +308,7 @@ sync_project_all_remotes() {
             skipped=$((skipped + 1))
             continue
         fi
+        align_one_remote "$repo" "$remote" "$branch"
         print_info "    Публикация: $branch -> $remote"
         if git -C "$repo" push -- "$remote" "$branch" 2>/dev/null; then
             print_success "    ✓ УСПЕХ: $slug/$branch -> $remote"
