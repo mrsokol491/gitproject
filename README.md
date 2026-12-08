@@ -1,13 +1,13 @@
 # GitProject Workspace Hub
 > Централизованный хаб для управления, проксирования и изоляции проектов Git.
 
-![PHP](https://img.shields.io/badge/PHP-8.3%2B-blue)
-![Git](https://img.shields.io/badge/Git-2.30%2B-orange)
-![License](https://img.shields.io/badge/License-Apache%202.0-green)
+![PHP](https://badge.containerapps.ru/PHP-8.3-blue-php)
+![Git](https://badge.containerapps.ru/Git-2.30%2B-orange)
+![License](https://badge.containerapps.ru/License-Apache%202.0-green)
 
-![GitProject](https://img.shields.io/badge/GitProject-v0.1.18-green)
+![GitProject](https://badge.containerapps.ru/GitProject-v0.1.18-green?style=plastic)
 
-**Владелец:** ![https://vk.com/sokol491](https://img.shields.io/badge/sokol491-blue?logo=vk)
+**Владелец:** ![VK](https://badge.containerapps.ru/sokol491-blue-vk)
 
 ## 📌 О проекте
 Универсальная оболочка-хаб для работы с репозиториями на нескольких Git-хостах. Поддерживает российские и международные платформы, включая GitVerse, GitFlic, SourceCraft, Mos.hub, GitHub, GitLab и другие.
