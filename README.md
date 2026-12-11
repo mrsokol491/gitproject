@@ -31,7 +31,18 @@ cp .env.example .env 2>/dev/null || true
 chmod 600 .env
 ```
 
+### 3. Настройка окружения для нового пользователя
+
+После клонирования репозитория и создания `.env` (см. `.env.example`) выполните один раз:
+
+```bash
+./bin/install-user.sh
+```
+
 ### 3. Права на скрипты и подключение credential helper
+<details>
+<summary>Альтернативный способ - ручная настройка</summary>
+
 ```bash
 # 1. Права на helper и служебные файлы
 chmod 700 bin/lib/git-credential-multi.sh bin/*
@@ -43,6 +54,7 @@ git config --global credential.helper "$HOME/gitproject/bin/lib/git-credential-m
 git config --global user.name "Ваше Имя"
 git config --global user.email "ваш_email@example.com"
 ```
+</details>
 
 ### 4. Проверка helper (токен маскируется)
 ```bash
