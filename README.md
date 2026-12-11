@@ -33,16 +33,28 @@ chmod 600 .env
 
 ### 3. Права на скрипты и подключение credential helper
 ```bash
+# 1. Права на helper и служебные файлы
 chmod 700 bin/lib/git-credential-multi.sh bin/*
+
+# 2. Подключаем credential helper глобально
 git config --global credential.helper "$HOME/gitproject/bin/lib/git-credential-multi.sh"
+
+# 3. Идентификация автора коммитов (нужна для merge-коммитов)
 git config --global user.name "Ваше Имя"
 git config --global user.email "ваш_email@example.com"
 ```
 
 ### 4. Проверка helper (токен маскируется)
 ```bash
-printf 'protocol=https\nhost=gitverse.ru\npath=Sokol491/gitproject.git\n' \
-  | bin/git-credential-multi.sh get | sed -E 's/^(password=).*/\1[скрыто]/'
+# helper должен вернуть токен из .env (пароль маскируем)
+printf 'protocol=https\nhost=gitverse.ru\n\n' \
+  | "$HOME/gitproject/bin/lib/git-credential-multi.sh" get \
+  | sed -E 's/^(password=).*/\1[скрыто]/'
+
+# глобальные настройки применились
+git config --global --get credential.helper
+git config --global --get user.name
+git config --global --get user.email
 ```
 
 ### 5. Запуск хаба
