@@ -116,6 +116,7 @@ tail -n 20 ~/gitproject/data/workspace-error.log
 | 🇷🇺 RedOS (osgit.red-soft.ru)| ❌ Не планируется |
 | 🇷🇺 НИЦ СТРАТКОМ (git.rdecs.org) — Научно-исследовательский центр стратегических коммуникаций (НИЦ Стратком) | ❌ Не планируется |
 | 🌐 Huggingface (huggingface.co) | ⚠️ В процессе интеграции |
+| 🌐 GitCode (gitcode.com)| ❌ Не планируется |
 
 **Обозначения:**
 · ✅ - Интегрирован
