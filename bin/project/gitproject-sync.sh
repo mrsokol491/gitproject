@@ -264,8 +264,8 @@ commit_local_changes() {
     git -C "$repo" add -A
     local forbidden
     forbidden="$(git -C "$repo" diff --cached --name-only \
-        | grep -E '^data/|^storage/|^vendor/|^node_modules/|\.sqlite(-journal|-wal|-shm)?$|\.log$|\.ged$|^\.env($|[^.])|^\.env\.(local|prod|production)$' \
-        | grep -vE '^data/\.gitkeep$|^storage/\.gitkeep$|\.env\.example$' \
+        | grep -E '^\.env($|[^.])|^\.env\.(local|prod|production)$|\.log$|\.sqlite(-journal|-wal|-shm)?$|\.(pem|key|p12|pfx)$|^vendor/|^node_modules/|^storage/' \
+        | grep -vE '(^|/)\.gitkeep$|\.env\.example$' \
         || true)"
     if [ -n "$forbidden" ]; then
         print_error "    В staging запрещённые пути:"
