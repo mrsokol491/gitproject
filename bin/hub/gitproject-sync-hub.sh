@@ -165,6 +165,15 @@ main() {
     if [ -n "$(git status --porcelain)" ]; then
         print_info "    Коммит локальных изменений..."
         git add -A
+        # Встроенные git-репозитории (gitlink, mode 160000) хаб не трекает:
+        # снимаем с индекса с предупреждением, рабочие каталоги не трогаем
+        local embedded
+        embedded="$(git ls-files --stage | awk '$1=="160000"{print $4}')"
+        if [ -n "$embedded" ]; then
+            print_warn "    Встроенные репозитории исключены из индекса:"
+            echo "$embedded" | sed 's/^/      ! /' >&2
+            echo "$embedded" | while IFS= read -r p; do git rm --cached -q -- "$p"; done
+        fi
         local forbidden
         forbidden="$(git diff --cached --name-only \
             | grep -E '^\.env($|[^.])|^\.env\.(local|prod|production)$|^data/|^projects/|\.log$|\.sqlite(-journal|-wal|-shm)?$' \
