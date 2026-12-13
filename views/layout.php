@@ -90,5 +90,29 @@ if (is_readable($wsEnv)) {
 <div class="mp-toast" id="mp-toast" hidden></div>
 <script type="module" src="/assets/js/project-page.js?v=19"></script>
 <script type="module" src="/assets/js/workspace.js?v=12"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const nav = document.querySelector("nav") || document.body;
+    const btn = document.createElement("a");
+    btn.href = "#";
+    btn.className = "btn btn-primary"; // или другой класс из GitProject
+    btn.style.cssText = "margin-left:20px; padding:5px 10px; background:#06c; color:#fff; text-decoration:none; border-radius:4px;";
+    btn.textContent = "⚙️ Автозапуск сервисов";
+    btn.onclick = async (e) => {
+        e.preventDefault();
+        if (!confirm("Настроить автозапуск GitProject, GitStore и GitID?")) return;
+        btn.textContent = "Настраиваем...";
+        try {
+            const res = await fetch("/api/setup_services.php", {method: "POST"});
+            const data = await res.json();
+            alert(data.output || data.error || "Готово");
+        } catch(err) {
+            alert("Ошибка: " + err.message);
+        }
+        btn.textContent = "⚙️ Автозапуск сервисов";
+    };
+    nav.appendChild(btn);
+});
+</script>
 </body>
 </html>
