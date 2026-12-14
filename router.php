@@ -140,6 +140,96 @@ if (str_starts_with($uri, '/hub/project/')) {
     }
 }
 
+// --- 2.4) Приложения GitProject: /hub/app/<slug>/... ------------------------
+if (preg_match('#^/hub/app/([a-z0-9][a-z0-9_-]{0,62})(/.*)?$#', $uri, $m) === 1) {
+    $slug = $m[1];
+    $relPath = ltrim($m[2] ?? '', '/');
+    $realProjects = realpath($projectsRoot);
+    $realProject  = realpath($projectsRoot . '/' . $slug);
+    if ($realProjects === false || $realProject === false
+        || !str_starts_with($realProject . '/', $realProjects . '/')) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "404 Not Found: project missing\n";
+        return true;
+    }
+    $docroot = null;
+    foreach ($docrootCandidates as $candidate) {
+        $dir = $realProject . '/' . $candidate;
+        if (is_dir($dir) && (is_file($dir . '/index.php') || is_file($dir . '/index.html'))) {
+            $docroot = realpath($dir) ?: null;
+            break;
+        }
+    }
+    if ($docroot === null) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "404 Not Found: project has no docroot with index\n";
+        return true;
+    }
+    foreach (explode('/', $relPath) as $seg) {
+        if ($seg === '..' || $seg === '.git' || $seg === '.env' || $seg === 'data') {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo "403 Forbidden\n";
+            return true;
+        }
+    }
+    $target = $relPath === '' ? $docroot . '/index.php' : $docroot . '/' . $relPath;
+    if (is_dir($target)) {
+        $target = rtrim($target, '/') . '/index.php';
+    }
+    $real = realpath($target);
+    if ($real === false || ($real !== $docroot && !str_starts_with($real . '/', $docroot . '/'))) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "404 Not Found\n";
+        return true;
+    }
+    if (is_dir($real)) {
+        $real .= '/index.php';
+    }
+    if (!is_file($real)) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "404 Not Found\n";
+        return true;
+    }
+    if (pathinfo($real, PATHINFO_EXTENSION) === 'php') {
+        $_SERVER['APP_BASE_PATH']   = '/hub/app/' . $slug;
+        $_SERVER['HUB_ROOT']        = $hubRoot;
+        $_SERVER['SCRIPT_FILENAME'] = $real;
+        $_SERVER['SCRIPT_NAME']     = '/hub/app/' . $slug . '/index.php';
+        $_SERVER['PHP_SELF']        = $_SERVER['SCRIPT_NAME'];
+        chdir(dirname($real));
+        require $real;
+        return true;
+    }
+    $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+    $mime = match ($ext) {
+        'css'         => 'text/css; charset=utf-8',
+        'js', 'mjs'   => 'application/javascript; charset=utf-8',
+        'json', 'map' => 'application/json; charset=utf-8',
+        'svg'         => 'image/svg+xml',
+        'png'         => 'image/png',
+        'jpg', 'jpeg' => 'image/jpeg',
+        'gif'         => 'image/gif',
+        'webp'        => 'image/webp',
+        'ico'         => 'image/x-icon',
+        'woff'        => 'font/woff',
+        'woff2'       => 'font/woff2',
+        'ttf'         => 'font/ttf',
+        'txt'         => 'text/plain; charset=utf-8',
+        'html', 'htm' => 'text/html; charset=utf-8',
+        'pdf'         => 'application/pdf',
+        default       => 'application/octet-stream',
+    };
+    header('Content-Type: ' . $mime);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: ' . (string) filesize($real));
+    readfile($real);
+    return true;
+}
 // --- 2.5) Хаб-роутер: /hub/... -> корневой index.php ----------------------
 if ($uri === '/hub' || str_starts_with($uri, '/hub/')) {
     $file = $hubRoot . '/index.php';

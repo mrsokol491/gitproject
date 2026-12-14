@@ -223,7 +223,7 @@ if (is_dir($projectsRoot)) {
             'docroot'       => $docroot,
             'dot'           => $dot,
             'page_url'      => '/hub/project/' . rawurlencode($entry) . '/',
-            'entry_point'   => $docroot !== null ? '/' . rawurlencode($entry) . '/' : null,
+            'entry_point'   => $docroot !== null ? '/hub/app/' . rawurlencode($entry) . '/' : null,
             'modified'      => date('d.m.Y', $mtime),
             'modified_full' => date('d.m.Y H:i', $mtime),
             'size_kb'       => intdiv($bytes, 1024),
