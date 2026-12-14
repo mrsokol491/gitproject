@@ -90,28 +90,9 @@ if (is_readable($wsEnv)) {
 <div class="mp-toast" id="mp-toast" hidden></div>
 <script type="module" src="/assets/js/project-page.js?v=19"></script>
 <script type="module" src="/assets/js/workspace.js?v=12"></script>
-<script id="setup_services_btn">
-document.addEventListener("DOMContentLoaded", () => {
-    const nav = document.querySelector("nav") || document.body;
-    const btn = document.createElement("a");
-    btn.href = "#";
-    btn.style.cssText = "margin-left:20px; padding:5px 10px; background:#06c; color:#fff; text-decoration:none; border-radius:4px; cursor:pointer;";
-    btn.textContent = "⚙️ Автозапуск сервисов";
-    btn.onclick = async (e) => {
-        e.preventDefault();
-        if (!confirm("Настроить автозапуск GitProject, GitStore и GitID?")) return;
-        btn.textContent = "Настраиваем...";
-        try {
-            const res = await fetch("/api/setup_services.php", {method: "POST"});
-            const data = await res.json();
-            alert(data.output || data.error || "Готово");
-        } catch(err) {
-            alert("Ошибка: " + err.message);
-        }
-        btn.textContent = "⚙️ Автозапуск сервисов";
-    };
-    nav.appendChild(btn);
-});
-</script>
+
+<form id="setup_services_form" method="POST" action="/api/setup_services.php" style="position:fixed; bottom:20px; right:20px; z-index:9999;">
+    <button type="submit" style="padding:12px 20px; background:#06c; color:#fff; border:none; border-radius:6px; cursor:pointer; font-weight:bold; box-shadow:0 4px 6px rgba(0,0,0,0.2);">⚙️ Автозапуск сервисов</button>
+</form>
 </body>
 </html>
