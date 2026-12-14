@@ -304,6 +304,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
     }
+
     location /store/ {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
@@ -312,6 +313,33 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
     }
+
+    # GitProject assets (абсолютные пути из HTML)
+    location = /assets/style.css {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+    location /assets/css/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+    location /assets/js/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+
+    # GitProject assets, если HTML использует пути под /hub/
+    location /hub/assets/ {
+        proxy_pass http://127.0.0.1:8000/assets/;
+        proxy_set_header Host $host;
+    }
+
+    # GitProject API (JS может обращаться к /api/...)
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+
     location /hub/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
@@ -319,7 +347,14 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header Accept-Encoding "";
+
+        # чтобы ссылки ?view=... оставались внутри /hub/
+        sub_filter 'href="/?view=' 'href="/hub/?view=';
+        sub_filter_once off;
+        sub_filter_types text/html;
     }
+
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
