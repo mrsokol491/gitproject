@@ -26,6 +26,15 @@ echo "$TOK" | grep -q '"error"' && echo "PASS token error JSON" || { echo "FAIL 
 echo "=== 6. Auth.php syntax ==="
 php -l "$HOME/gitproject/gitstore/src/Auth.php" >/dev/null && echo "PASS Auth syntax" || { echo "FAIL Auth syntax"; fail=1; }
 
+echo "=== 7. Authorize with real client_id ==="
+CID=$(grep '^GITID_CLIENT_ID=' "$HOME/gitproject/gitstore/.env" | head -1 | cut -d= -f2)
+AUTH_BODY=$(curl -sk "$BASE/gitid/oauth/authorize?client_id=$CID&redirect_uri=https%3A%2F%2F<IP>%2Fstore%2Fauth%2Fcallback&response_type=code&scope=openid+profile&code_challenge=abc&code_challenge_method=S256&state=x")
+if echo "$AUTH_BODY" | grep -q 'invalid_client'; then
+  echo "FAIL invalid_client for $CID"; fail=1
+else
+  echo "PASS authorize with client_id $CID"
+fi
+
 echo
 [ $fail -eq 0 ] && echo "✅ ALL PASS" || echo "❌ SOME FAILED"
 exit $fail

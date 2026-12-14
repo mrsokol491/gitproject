@@ -1,100 +1,418 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
-echo "⚙️  Начинаем установку..."
+log()  { echo -e "\033[1;32m[+]\033[0m $*"; }
+warn() { echo -e "\033[1;33m[!]\033[0m $*" >&2; }
+err()  { echo -e "\033[1;31m[x]\033[0m $*" >&2; }
 
-IP=$(hostname -I | awk '{print $1}')
-if [ -z "$IP" ]; then IP="localhost"; fi
-echo "✅ Ваш IP: $IP"
-
-if ! command -v nginx >/dev/null 2>&1; then
-    echo "⚙️  Устанавливаем Nginx..."
-    if command -v apt >/dev/null 2>&1; then
-        sudo apt update -q && sudo apt install -y nginx > /dev/null
-    elif command -v dnf >/dev/null 2>&1; then
-        sudo dnf install -y nginx > /dev/null
-    fi
+if ! command -v sudo >/dev/null 2>&1; then
+  err "sudo не найден. Скрипту нужны права root для установки пакетов и настройки nginx."
+  exit 1
 fi
 
-echo "✅ Настраиваем Nginx..."
-sudo tee /etc/nginx/sites-available/gitproject > /dev/null << 'NGINX'
+IP=$(hostname -I | awk '{print $1}')
+[ -z "$IP" ] && IP="localhost"
+log "LAN IP: $IP"
+
+# ---------- зависимости ----------
+ensure_git() {
+  command -v git >/dev/null 2>&1 && return 0
+  log "Устанавливаем git..."
+  if command -v apt >/dev/null 2>&1; then sudo apt update -q && sudo apt install -y git >/dev/null
+  elif command -v dnf >/dev/null 2>&1; then sudo dnf install -y git >/dev/null
+  else err "git не найден и пакетный менеджер не распознан"; exit 1; fi
+}
+
+ensure_openssl() {
+  command -v openssl >/dev/null 2>&1 && return 0
+  log "Устанавливаем openssl..."
+  if command -v apt >/dev/null 2>&1; then sudo apt install -y openssl >/dev/null
+  elif command -v dnf >/dev/null 2>&1; then sudo dnf install -y openssl >/dev/null
+  else err "openssl не найден"; exit 1; fi
+}
+
+ensure_php() {
+  if command -v php >/dev/null 2>&1 && php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
+    log "PHP $(php -r 'echo PHP_VERSION;') — OK"
+    return 0
+  fi
+  warn "PHP 8.3+ не найден. Устанавливаем..."
+  if command -v apt >/dev/null 2>&1; then
+    . /etc/os-release || true
+    local id="${ID:-}"
+    if [ "$id" = "ubuntu" ]; then
+      if ! apt-cache policy php8.3-cli 2>/dev/null | grep -q 'Candidate:'; then
+        log "Добавляем PPA ondrej/php..."
+        sudo apt update -q
+        sudo apt install -y software-properties-common >/dev/null
+        sudo add-apt-repository -y ppa:ondrej/php >/dev/null
+        sudo apt update -q
+      fi
+      sudo apt install -y php8.3-cli php8.3-sqlite3 php8.3-mbstring php8.3-curl php8.3-xml >/dev/null
+    elif [ "$id" = "debian" ]; then
+      log "Добавляем репозиторий sury.org..."
+      sudo apt install -y apt-transport-https lsb-release ca-certificates curl >/dev/null
+      sudo curl -sSLo /usr/share/keyrings/deb.sury.org-php.gpg https://packages.sury.org/php/apt.gpg
+      sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list'
+      sudo apt update -q
+      sudo apt install -y php8.3-cli php8.3-sqlite3 php8.3-mbstring php8.3-curl php8.3-xml >/dev/null
+    else
+      err "Неизвестный apt-дистрибутив. Установите PHP 8.3 вручную."
+      exit 1
+    fi
+  elif command -v dnf >/dev/null 2>&1; then
+    log "Устанавливаем PHP через dnf..."
+    sudo dnf install -y php-cli php-pdo php-mbstring php-openssl php-curl php-xml >/dev/null 2>&1 || true
+    if ! php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
+      warn "Версия < 8.3, пробуем remi-8.3..."
+      sudo dnf module reset -y php >/dev/null 2>&1 || true
+      sudo dnf module enable -y php:remi-8.3 >/dev/null 2>&1 || true
+      sudo dnf install -y php-cli php-pdo php-mbstring php-openssl php-curl php-xml >/dev/null 2>&1 || true
+    fi
+  else
+    err "Пакетный менеджер не распознан. Установите PHP 8.3 вручную."
+    exit 1
+  fi
+
+  if ! php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
+    err "PHP 8.3+ так и не установлен. Установите вручную и повторите."
+    exit 1
+  fi
+  log "PHP $(php -r 'echo PHP_VERSION;') установлен."
+}
+
+ensure_composer() {
+  if command -v composer >/dev/null 2>&1; then
+    log "composer — OK"
+    return 0
+  fi
+  log "Устанавливаем composer..."
+  if command -v curl >/dev/null 2>&1; then
+    curl -sS https://getcomposer.org/installer -o /tmp/composer-setup.php
+  else
+    php -r "copy('https://getcomposer.org/installer', '/tmp/composer-setup.php');"
+  fi
+  php /tmp/composer-setup.php --install-dir=/tmp --filename=composer >/dev/null
+  sudo mv /tmp/composer /usr/local/bin/composer
+  sudo chmod +x /usr/local/bin/composer
+  rm -f /tmp/composer-setup.php
+  command -v composer >/dev/null 2>&1 || { err "composer не установлен"; exit 1; }
+  log "composer установлен."
+}
+
+ensure_nginx() {
+  if command -v nginx >/dev/null 2>&1; then
+    log "nginx — OK"
+    return 0
+  fi
+  log "Устанавливаем nginx..."
+  if command -v apt >/dev/null 2>&1; then sudo apt update -q && sudo apt install -y nginx >/dev/null
+  elif command -v dnf >/dev/null 2>&1; then sudo dnf install -y nginx >/dev/null
+  else err "nginx не установлен и пакетный менеджер не распознан"; exit 1; fi
+}
+
+ensure_git
+ensure_openssl
+ensure_php
+ensure_composer
+ensure_nginx
+
+# ---------- проверка php.ini ----------
+ALLOW=$(php -r 'echo ini_get("allow_url_fopen");' 2>/dev/null || echo "")
+if [ "$ALLOW" != "1" ]; then
+  warn "allow_url_fopen = Off. GitStore не сможет обменять OAuth-код на токен."
+  warn "Включите в php.ini: allow_url_fopen = On"
+fi
+DISABLED=$(php -r 'echo ini_get("disable_functions");' 2>/dev/null || echo "")
+if echo "$DISABLED" | grep -qE 'exec|shell_exec|proc_open'; then
+  warn "disable_functions содержит exec/shell_exec/proc_open — GitStore не сможет вызывать git."
+fi
+
+# ---------- Apache ----------
+for svc in apache2 httpd; do
+  if systemctl is-active --quiet "$svc" 2>/dev/null; then
+    warn "Останавливаем $svc (освобождаем порт 80)..."
+    sudo systemctl stop "$svc" || true
+    sudo systemctl disable "$svc" || true
+  fi
+done
+
+# ---------- репозитории ----------
+BASE="$HOME/gitproject"
+mkdir -p "$BASE"
+
+ensure_repo() {
+  local dir="$1" url="$2"
+  if [ -d "$dir/.git" ]; then log "Репозиторий уже есть: $dir"; return 0; fi
+  if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+    err "$dir существует, не пуст и не является git-репозиторием."
+    exit 1
+  fi
+  log "Клонируем $url → $dir"
+  mkdir -p "$(dirname "$dir")"
+  git clone "$url" "$dir"
+}
+
+ensure_repo "$BASE/gitstore" "https://gitverse.ru/Sokol491/gitstore.git"
+ensure_repo "$BASE/gitid"    "https://gitverse.ru/Sokol491/gitid.git"
+
+# ---------- composer install для GitID ----------
+if [ ! -f "$BASE/gitid/vendor/autoload.php" ]; then
+  log "composer install в gitid..."
+  (cd "$BASE/gitid" && composer install --no-dev --optimize-autoloader --no-interaction)
+fi
+
+mkdir -p "$BASE/gitid/data/keys" "$BASE/gitstore/data"
+chmod 775 "$BASE/gitid/data" "$BASE/gitid/data/keys" "$BASE/gitstore/data" 2>/dev/null || true
+
+# ---------- .env GitID ----------
+cat > "$BASE/gitid/.env" <<ENV_EOF
+GITID_URL=https://$IP
+GITID_BASE_PATH=/gitid
+GITID_PORT=8081
+GITID_DB_PATH=data/gitid.sqlite
+GITID_DATA_DIR=data
+GITID_DEBUG=0
+ENV_EOF
+chmod 600 "$BASE/gitid/.env"
+
+# ---------- .env GitStore ----------
+GITSTORE_ENV="$BASE/gitstore/.env"
+[ -f "$GITSTORE_ENV" ] || : > "$GITSTORE_ENV"
+
+set_env() {
+  local file="$1" key="$2" val="$3"
+  if grep -q "^${key}=" "$file" 2>/dev/null; then
+    sed -i "s|^${key}=.*|${key}=${val}|" "$file"
+  else
+    echo "${key}=${val}" >> "$file"
+  fi
+}
+set_env "$GITSTORE_ENV" "GITID_URL" "https://$IP/gitid"
+set_env "$GITSTORE_ENV" "GITID_REDIRECT_URI" "https://$IP/store/auth/callback"
+grep -q '^STORE_PASSWORD_HASH=' "$GITSTORE_ENV" || echo "STORE_PASSWORD_HASH=" >> "$GITSTORE_ENV"
+chmod 600 "$GITSTORE_ENV"
+
+# ---------- инициализация БД GitID ----------
+log "Инициализируем БД GitID..."
+(cd "$BASE/gitid" && php bin/gitid clients list >/dev/null 2>&1 || true)
+
+# ---------- клиент GitStore ----------
+cat > /tmp/gitid_find_client.php << 'PHP_EOF'
+<?php
+$cid = $argv[1] ?? '';
+$env = [];
+if (is_file('.env')) {
+    foreach (file('.env') as $line) {
+        if (strpos($line, '=') !== false) {
+            [$k, $v] = explode('=', trim($line), 2);
+            $env[$k] = trim($v, "\"'");
+        }
+    }
+}
+$db = $env['GITID_DB_PATH'] ?? 'data/gitid.sqlite';
+if (!is_file($db)) { echo ''; exit; }
+$pdo = new PDO('sqlite:' . $db);
+if ($cid !== '') {
+    $st = $pdo->prepare('SELECT client_id FROM clients WHERE client_id = ? AND revoked = 0');
+    $st->execute([$cid]);
+    if ($st->fetchColumn()) { echo $cid; exit; }
+}
+$st = $pdo->prepare('SELECT client_id FROM clients WHERE name = ? AND revoked = 0 LIMIT 1');
+$st->execute(['GitStore']);
+echo $st->fetchColumn() ?: '';
+PHP_EOF
+
+cat > /tmp/gitid_update_redirects.php << 'PHP_EOF'
+<?php
+$cid = $argv[1] ?? '';
+$ip  = $argv[2] ?? '';
+$env = [];
+foreach (file('.env') as $line) {
+    if (strpos($line, '=') !== false) {
+        [$k, $v] = explode('=', trim($line), 2);
+        $env[$k] = trim($v, "\"'");
+    }
+}
+$db = $env['GITID_DB_PATH'] ?? 'data/gitid.sqlite';
+$pdo = new PDO('sqlite:' . $db);
+$uris = json_encode([
+    "https://$ip/store/auth/callback",
+    "http://$ip/store/auth/callback",
+    "http://localhost/store/auth/callback",
+    "https://localhost/store/auth/callback",
+]);
+$st = $pdo->prepare('UPDATE clients SET redirect_uris = ? WHERE client_id = ?');
+$st->execute([$uris, $cid]);
+PHP_EOF
+
+CLIENT_ID=""
+CAND=$(grep '^GITID_CLIENT_ID=' "$GITSTORE_ENV" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]' || true)
+if [ -n "$CAND" ]; then
+  CLIENT_ID=$(cd "$BASE/gitid" && php /tmp/gitid_find_client.php "$CAND" 2>/dev/null || true)
+fi
+if [ -z "$CLIENT_ID" ]; then
+  CLIENT_ID=$(cd "$BASE/gitid" && php /tmp/gitid_find_client.php "" 2>/dev/null || true)
+fi
+if [ -z "$CLIENT_ID" ]; then
+  log "Создаём клиента GitStore в GitID..."
+  OUT=$(cd "$BASE/gitid" && php bin/gitid clients add \
+    --name="GitStore" \
+    --redirect="https://$IP/store/auth/callback,http://$IP/store/auth/callback,http://localhost/store/auth/callback,https://localhost/store/auth/callback" \
+    --scopes="openid,profile" 2>&1) || true
+  CLIENT_ID=$(echo "$OUT" | sed -n 's/^client_id: //p')
+  if [ -z "$CLIENT_ID" ]; then
+    err "Не удалось создать клиента GitStore: $OUT"
+    exit 1
+  fi
+fi
+log "GitStore client_id: $CLIENT_ID"
+set_env "$GITSTORE_ENV" "GITID_CLIENT_ID" "$CLIENT_ID"
+
+(cd "$BASE/gitid" && php /tmp/gitid_update_redirects.php "$CLIENT_ID" "$IP")
+rm -f /tmp/gitid_find_client.php /tmp/gitid_update_redirects.php
+
+# ---------- сертификат ----------
+if [ ! -f /etc/ssl/certs/gitproject.crt ] || [ ! -f /etc/ssl/private/gitproject.key ]; then
+  log "Генерируем самоподписанный сертификат..."
+  sudo mkdir -p /etc/ssl/private /etc/ssl/certs
+  sudo openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+    -keyout /etc/ssl/private/gitproject.key \
+    -out /etc/ssl/certs/gitproject.crt \
+    -subj "/CN=$IP" >/dev/null 2>&1
+  sudo chmod 600 /etc/ssl/private/gitproject.key
+fi
+
+# ---------- nginx ----------
+log "Настраиваем Nginx..."
+NGINX_CONF_CONTENT=$(cat << 'NGINX_EOF'
 server {
     listen 80;
+    listen 443 ssl;
     server_name _;
-    location /gitid/ { proxy_pass http://127.0.0.1:8081; proxy_set_header Host $host; }
-    location /store/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; }
-    location /hub/ { proxy_pass http://127.0.0.1:8000; proxy_set_header Host $host; }
-    location / { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; }
+
+    ssl_certificate /etc/ssl/certs/gitproject.crt;
+    ssl_certificate_key /etc/ssl/private/gitproject.key;
+
+    client_max_body_size 64m;
+
+    location /gitid/ {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+    }
+    location /store/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+    }
+    location /hub/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+    }
 }
-NGINX
-sudo ln -sf /etc/nginx/sites-available/gitproject /etc/nginx/sites-enabled/gitproject
-sudo rm -f /etc/nginx/sites-enabled/default
+NGINX_EOF
+)
+
+if [ -d /etc/nginx/sites-available ]; then
+  printf '%s\n' "$NGINX_CONF_CONTENT" | sudo tee /etc/nginx/sites-available/gitproject >/dev/null
+  sudo ln -sf /etc/nginx/sites-available/gitproject /etc/nginx/sites-enabled/gitproject
+  sudo rm -f /etc/nginx/sites-enabled/default
+else
+  printf '%s\n' "$NGINX_CONF_CONTENT" | sudo tee /etc/nginx/conf.d/gitproject.conf >/dev/null
+fi
+sudo nginx -t
 sudo systemctl restart nginx
 
-echo "✅ Настраиваем systemd..."
-mkdir -p $HOME/.config/systemd/user
+# ---------- systemd ----------
+log "Настраиваем systemd..."
+mkdir -p "$HOME/.config/systemd/user"
 
-cat > $HOME/.config/systemd/user/gitproject.service <<SERVICE
+if [ -f "$BASE/router.php" ]; then
+cat > "$HOME/.config/systemd/user/gitproject.service" <<SERVICE_EOF
 [Unit]
-Description=GitProject
+Description=GitProject Workspace Hub
 After=network.target
 [Service]
 Type=simple
-WorkingDirectory=$HOME/gitproject
-ExecStart=/usr/bin/php -S 127.0.0.1:8000 $HOME/gitproject/router.php
+WorkingDirectory=$BASE
+ExecStart=/usr/bin/php -S 127.0.0.1:8000 $BASE/router.php
 Restart=on-failure
 [Install]
 WantedBy=default.target
-SERVICE
+SERVICE_EOF
+fi
 
-cat > $HOME/.config/systemd/user/gitstore.service <<SERVICE
+cat > "$HOME/.config/systemd/user/gitstore.service" <<SERVICE_EOF
 [Unit]
 Description=GitStore
 After=network.target
 [Service]
 Type=simple
-WorkingDirectory=$HOME/gitproject/gitstore
+WorkingDirectory=$BASE/gitstore
 ExecStart=/usr/bin/php -S 127.0.0.1:8080 router.php
 Restart=on-failure
 [Install]
 WantedBy=default.target
-SERVICE
+SERVICE_EOF
 
-cat > $HOME/.config/systemd/user/gitid.service <<SERVICE
+cat > "$HOME/.config/systemd/user/gitid.service" <<SERVICE_EOF
 [Unit]
 Description=GitID
 After=network.target
 [Service]
 Type=simple
-WorkingDirectory=$HOME/gitproject/gitid
+WorkingDirectory=$BASE/gitid
 ExecStart=/usr/bin/php -S 127.0.0.1:8081 -t public public/index.php
 Restart=on-failure
 [Install]
 WantedBy=default.target
-SERVICE
+SERVICE_EOF
 
 systemctl --user daemon-reload
-systemctl --user enable gitproject.service gitstore.service gitid.service
-systemctl --user restart gitproject.service gitstore.service gitid.service
-loginctl enable-linger $USER 2>/dev/null || true
+systemctl --user enable gitstore.service gitid.service 2>/dev/null || true
+[ -f "$HOME/.config/systemd/user/gitproject.service" ] && systemctl --user enable gitproject.service 2>/dev/null || true
 
-echo "✅ Обновляем конфигурацию..."
-if [ -f "$HOME/gitproject/gitstore/.env" ]; then
-    sed -i "s|^GITID_URL=.*|GITID_URL=http://$IP/gitid|" $HOME/gitproject/gitstore/.env
-    sed -i "s|^GITID_REDIRECT_URI=.*|GITID_REDIRECT_URI=http://$IP/store/auth/callback|" $HOME/gitproject/gitstore/.env
+systemctl --user restart gitstore.service gitid.service
+[ -f "$HOME/.config/systemd/user/gitproject.service" ] && systemctl --user restart gitproject.service 2>/dev/null || true
+
+sudo loginctl enable-linger "$USER" 2>/dev/null || true
+
+# ---------- firewall ----------
+if command -v ufw >/dev/null 2>&1 && sudo ufw status 2>/dev/null | grep -q 'Status: active'; then
+  log "ufw активен — открываем 80/443..."
+  sudo ufw allow 80,443/tcp >/dev/null 2>&1 || true
+fi
+if command -v firewall-cmd >/dev/null 2>&1 && sudo firewall-cmd --state 2>/dev/null | grep -q running; then
+  log "firewalld активен — открываем 80/443..."
+  sudo firewall-cmd --permanent --add-service=http --add-service=https >/dev/null 2>&1 || true
+  sudo firewall-cmd --reload >/dev/null 2>&1 || true
 fi
 
-if [ -f "$HOME/gitproject/gitid/.env" ]; then
-    sed -i "s|^GITID_URL=.*|GITID_URL=http://$IP|" $HOME/gitproject/gitid/.env
-fi
-
-if [ -f "$HOME/gitproject/gitid/data/gitid.sqlite" ]; then
-    sqlite3 "$HOME/gitproject/gitid/data/gitid.sqlite" "UPDATE clients SET redirect_uris = '[\"http://$IP/store/auth/callback\"]';" 2>/dev/null || true
-fi
-
-echo ""
-echo "🎉 Установка завершена!"
-echo "Откройте в браузере:"
-echo "  GitStore:   http://$IP/store/"
-echo "  GitID:      http://$IP/gitid/"
-echo "  GitProject: http://$IP/hub/"
+# ---------- итог ----------
+echo
+log "Установка завершена."
+echo "  GitStore:   https://$IP/store/"
+echo "  GitID:      https://$IP/gitid/"
+[ -f "$BASE/router.php" ] && echo "  GitProject: https://$IP/hub/"
+echo
+warn "Сертификат самоподписанный: при первом открытии браузер покажет предупреждение."
+warn "Нажмите «Дополнительно» → «Перейти на сайт» (или «Посетить этот сайт» в Safari)."
