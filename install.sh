@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+_detect_hub_root() {
+  local d
+  d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/bin/hub" ] && [ -f "$d/router.php" ]; then
+      echo "$d"; return 0
+    fi
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
 set -euo pipefail
 
 log()  { echo -e "\033[1;32m[+]\033[0m $*"; }
@@ -138,7 +150,7 @@ for svc in apache2 httpd; do
 done
 
 # ---------- репозитории ----------
-BASE="$HOME/gitproject"
+BASE="$HUB_ROOT"
 mkdir -p "$BASE"
 
 ensure_repo() {

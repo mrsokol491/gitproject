@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+_detect_hub_root() {
+  local d
+  d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/bin/hub" ] && [ -f "$d/router.php" ]; then
+      echo "$d"; return 0
+    fi
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
 # gitproject-force-update.sh — принудительное обновление хаба gitproject из GitVerse.
 # Источник (основной репозиторий): https://gitverse.ru/Sokol491/gitproject.git
 # Семантика: fetch + reset --hard до состояния сервера (сервер всегда прав).
@@ -35,7 +47,7 @@ usage() {
   --clean     удалить untracked-файлы перед переключением,
               КРОМЕ: .env, data/, storage/, vendor/, projects/ (и git-ignored)
   -h, --help  эта справка
-Пример: ~/gitproject/bin/gitproject-force-update.sh master --yes
+Пример: $HUB_ROOT/bin/gitproject-force-update.sh master --yes
 USAGE
 }
 

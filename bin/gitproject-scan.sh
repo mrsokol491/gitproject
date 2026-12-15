@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
+_detect_hub_root() {
+  local d
+  d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/bin/hub" ] && [ -f "$d/router.php" ]; then
+      echo "$d"; return 0
+    fi
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
 # gitproject-scan.sh — параллельное сканирование хостов на наличие репозиториев.
 # Результаты: data/temp/scan_<host>.json и сводка data/temp/scan_status.json.
 
 set -uo pipefail
 
-source "$HOME/gitproject/bin/lib/common.sh"
+source "$HUB_ROOT/bin/lib/common.sh"
 
-HUB="$HOME/gitproject"
+HUB="$HUB_ROOT"
 ENV_FILE="$HUB/.env"
 HOSTS_JSON="$HUB/config/hosts.json"
 PROJECTS_DIR="$HUB/projects"

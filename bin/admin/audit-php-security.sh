@@ -1,4 +1,16 @@
 #!/bin/bash
+_detect_hub_root() {
+  local d
+  d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/bin/hub" ] && [ -f "$d/router.php" ]; then
+      echo "$d"; return 0
+    fi
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
 # ==============================================================================
 # PHP2Shell Security Audit Script
 # CVE-2026-109618 / CVE-2026-109619
@@ -93,7 +105,7 @@ if [ -n "$PHP_INI_PATH" ] && [ -f "$PHP_INI_PATH" ]; then
         echo -e "$PASS open_basedir установлен: $OPEN_BASEDIR"
     else
         echo -e "$WARN open_basedir не установлен"
-        echo "     Рекомендуется: ~/gitproject/public/ (для изоляции веб-выполнения)"
+        echo "     Рекомендуется: $HUB_ROOT/public/ (для изоляции веб-выполнения)"
     fi
     echo ""
 

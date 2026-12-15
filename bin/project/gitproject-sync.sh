@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+_detect_hub_root() {
+  local d
+  d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/bin/hub" ] && [ -f "$d/router.php" ]; then
+      echo "$d"; return 0
+    fi
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
 # gitproject-sync.sh — синхронизация проектов projects/<slug>.
 # Вызовы:
 #   gitproject-sync.sh                       — интерактивное меню
@@ -30,8 +42,8 @@ load_env
 cleanup_stale_remotes() {
     local repo="$1" slug="$2"
     local cleaned=0
-    local env_file="$HOME/gitproject/.env"
-    local hosts_json="$HOME/gitproject/config/hosts.json"
+    local env_file="$HUB_ROOT/.env"
+    local hosts_json="$HUB_ROOT/config/hosts.json"
 
     # Получаем список всех remote
     local -a remotes=()
@@ -133,8 +145,8 @@ align_one_remote() {
 ensure_project_remotes_from_env() {
     local repo="$1" slug="$2"
     local added=0 norepo=0
-    local env_file="$HOME/gitproject/.env"
-    local hosts_json="$HOME/gitproject/config/hosts.json"
+    local env_file="$HUB_ROOT/.env"
+    local hosts_json="$HUB_ROOT/config/hosts.json"
 
     while IFS='=' read -r key value; do
         [[ "$key" =~ ^#.*$ || -z "$key" ]] && continue
