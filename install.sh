@@ -79,12 +79,12 @@ ensure_php() {
     . /etc/os-release 2>/dev/null || true
     if echo "${ID:-} ${NAME:-} ${PRETTY_NAME:-}" | grep -qiE 'redos|red os'; then
       log "RedOS: подключаем репозиторий php83 и обновляем PHP..."
-      sudo dnf install -y php83-release >/dev/null
-      sudo dnf clean all >/dev/null
-      sudo dnf makecache >/dev/null
-      sudo dnf update -y php >/dev/null
+      timeout 120 sudo dnf -y --setopt=timeout=10 --setopt=retries=1 install php83-release >/dev/null || true
+      timeout 60 sudo dnf clean all >/dev/null || true
+      timeout 120 sudo dnf -y --setopt=timeout=10 --setopt=retries=1 makecache >/dev/null || true
+      timeout 120 sudo dnf -y --setopt=timeout=10 --setopt=retries=1 update php >/dev/null || true
       if ! php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
-        sudo dnf install -y php-cli php-pdo php-mbstring php-xml php-curl >/dev/null 2>&1 || true
+        timeout 120 sudo dnf -y --setopt=timeout=10 --setopt=retries=1 install php-cli php-pdo php-mbstring php-xml php-curl >/dev/null 2>&1 || true
       fi
       if php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
         log "PHP $(php -r 'echo PHP_VERSION;') установлен (RedOS)."
