@@ -39,7 +39,7 @@ const navAdd = $('nav-git-add');
 if (navAdd) { navAdd.addEventListener('click', () => { window.location.href = HUB_BASE + '/?view=git-add'; }); }
 const emptyAdd = $('empty-go-add');
 if (emptyAdd) { emptyAdd.addEventListener('click', (e) => { e.preventDefault(); window.location.href = HUB_BASE + '/?view=git-add'; }); }
-const marketCount = document.querySelector('a[href="/?view=market"] .ws-count');
+const marketCount = document.querySelector('a[href="/hub/?view=market"] .ws-count') || document.querySelector('a[href="/?view=market"] .ws-count');
 if (marketCount) { marketCount.textContent = String(MARKET_ITEMS.length); }
 
 // === ВИД: HOME — таблица проектов =============================================
