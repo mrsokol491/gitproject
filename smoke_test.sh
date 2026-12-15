@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set +H
-BASE="https://<IP>"
+IP=$(hostname -I | awk "{print \$1}"); BASE="https://$IP"
 fail=0
 
 echo "=== 1. Discovery ==="

@@ -451,3 +451,19 @@ echo "  GitID:      https://$IP/gitid/"
 echo
 warn "Сертификат самоподписанный: при первом открытии браузер покажет предупреждение."
 warn "Нажмите «Дополнительно» → «Перейти на сайт» (или «Посетить этот сайт» в Safari)."
+
+# Финальное применение IP и копирование start.sh
+if [ -f "$BASE/gitstore/start.sh" ]; then
+  cp "$BASE/gitstore/start.sh" "$BASE/start.sh"
+  chmod +x "$BASE/start.sh"
+  bash "$BASE/start.sh" || true
+fi
+
+# Опционально: настроить git identity (если интерактивно и hub установлен)
+if [ -t 0 ] && [ -x "$BASE/bin/install-user.sh" ]; then
+  echo
+  read -r -p "Настроить git user.name/email сейчас? [y/N]: " ans || true
+  case "${ans:-}" in
+    [yY]*) bash "$BASE/bin/install-user.sh" || true ;;
+  esac
+fi

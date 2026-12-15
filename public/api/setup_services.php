@@ -13,10 +13,21 @@ if (!is_file($script)) {
     exit;
 }
 
-$out = shell_exec('bash ' . escapeshellarg($script) . ' 2>&1');
-
-echo "<!doctype html><html><head><meta charset='utf-8'><title>Автозапуск</title>";
-echo "<style>body{font-family:sans-serif;padding:2rem;} pre{background:#f4f4f4;padding:1rem;border-radius:4px;}</style></head><body>";
-echo "<h1>✅ Настройка завершена</h1>";
-echo "<pre>" . htmlspecialchars((string)$out) . "</pre>";
-echo "<a href='/'>← Вернуться на главную</a></body></html>";
+$log = dirname(__DIR__, 2) . '/data/setup-systemd.log';
+@mkdir(dirname($log), 0775, true);
+$cmd = 'sleep 1; bash ' . escapeshellarg($script) . ' --from-web > ' . escapeshellarg($log) . ' 2>&1';
+exec('nohup bash -c ' . escapeshellarg($cmd) . ' >/dev/null 2>&1 &');
+?><!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Автозапуск сервисов</title>
+<style>body{font-family:sans-serif;padding:2rem;}pre{background:#f4f4f4;padding:1rem;border-radius:4px;}</style>
+</head>
+<body>
+<h1>⚙️ Автозапуск сервисов запущен</h1>
+<p>Через 2–3 секунды службы будут перезапущены. Обновите страницу.</p>
+<p>Лог: <code><?= htmlspecialchars($log) ?></code></p>
+<p><a href="/">← Вернуться на главную</a></p>
+</body>
+</html>
