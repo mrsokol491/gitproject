@@ -352,7 +352,7 @@ server {
         # чтобы ссылки ?view=... оставались внутри /hub/
         sub_filter 'href="/?view=' 'href="/hub/?view=';
         sub_filter_once off;
-        sub_filter_types text/html;
+
     }
 
     location / {
@@ -377,6 +377,24 @@ fi
 sudo nginx -t
 sudo systemctl restart nginx
 
+# ---------- SELinux (RedOS / RHEL) ----------
+if command -v getenforce >/dev/null 2>&1; then
+  if [ "$(getenforce)" != "Disabled" ]; then
+    log "Настраиваем SELinux для nginx..."
+    sudo setsebool -P httpd_can_network_connect 1 || true
+    if ! command -v semanage >/dev/null 2>&1; then
+      sudo dnf install -y policycoreutils-python-utils >/dev/null 2>&1 \
+        || sudo dnf install -y policycoreutils-python >/dev/null 2>&1 || true
+    fi
+    if command -v semanage >/dev/null 2>&1; then
+      for p in 8000 8080 8081; do
+        sudo semanage port -a -t http_port_t -p tcp "$p" 2>/dev/null \
+          || sudo semanage port -m -t http_port_t -p tcp "$p" 2>/dev/null \
+          || true
+      done
+    fi
+  fi
+fi
 # ---------- systemd ----------
 log "Настраиваем systemd..."
 mkdir -p "$HOME/.config/systemd/user"
