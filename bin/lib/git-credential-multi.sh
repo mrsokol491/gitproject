@@ -46,7 +46,7 @@ case "$host" in
 esac
 
 path_lc="${path,,}"
-if [ "$path_lc" == *gitproject* ]; then
+if [[ "$path_lc" == *gitproject* ]]; then
     scope="HUB"
 else
     scope="PROJECT"

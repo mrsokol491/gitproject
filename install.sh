@@ -11,6 +11,9 @@ _detect_hub_root() {
   return 1
 }
 HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
+if [ -L "$HUB_ROOT" ]; then
+  echo -e "3[1;33m[!]3[0m $HUB_ROOT — симлинк на $(readlink -f "$HUB_ROOT"). Убедитесь, что старые данные не мешают установке." >&2
+fi
 set -euo pipefail
 
 log()  { echo -e "\033[1;32m[+]\033[0m $*"; }
@@ -73,6 +76,23 @@ ensure_php() {
       exit 1
     fi
   elif command -v dnf >/dev/null 2>&1; then
+    . /etc/os-release 2>/dev/null || true
+    if echo "${ID:-} ${NAME:-} ${PRETTY_NAME:-}" | grep -qiE 'redos|red os'; then
+      log "RedOS: подключаем репозиторий php83 и обновляем PHP..."
+      sudo dnf install -y php83-release >/dev/null
+      sudo dnf clean all >/dev/null
+      sudo dnf makecache >/dev/null
+      sudo dnf update -y php >/dev/null
+      if ! php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
+        sudo dnf install -y php-cli php-pdo php-mbstring php-xml php-curl >/dev/null 2>&1 || true
+      fi
+      if php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
+        log "PHP $(php -r 'echo PHP_VERSION;') установлен (RedOS)."
+        return 0
+      fi
+      err "PHP 8.3+ не установился на RedOS. Проверьте dnf и повторите."
+      exit 1
+    fi
     log "Устанавливаем PHP через dnf..."
     sudo dnf install -y php-cli php-pdo php-mbstring php-openssl php-curl php-xml >/dev/null 2>&1 || true
     if ! php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
@@ -452,6 +472,27 @@ Restart=on-failure
 WantedBy=default.target
 SERVICE_EOF
 
+# ---------- Очистка legacy-юнитов и портов ----------
+if [ -z "${_GITPROJECT_LEGACY_CLEANED:-}" ]; then
+  _GITPROJECT_LEGACY_CLEANED=1
+  _log_cleanup() { echo -e "\033[1;32m[+]\033[0m $*"; }
+  if systemctl --user list-unit-files 2>/dev/null | grep -q '^gitproject-workspace\.service'; then
+    _log_cleanup "Останавливаем legacy gitproject-workspace.service"
+    systemctl --user stop gitproject-workspace.service 2>/dev/null || true
+    systemctl --user disable gitproject-workspace.service 2>/dev/null || true
+  fi
+  systemctl --user stop gitproject.service gitstore.service gitid.service 2>/dev/null || true
+  for _port in 8000 8080 8081; do
+    _pids=$(ss -tlnp 2>/dev/null | awk -v p=":${_port}" '$4 ~ p {print $NF}' | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | sort -u)
+    for _pid in $_pids; do
+      if ps -p "$_pid" -o args= 2>/dev/null | grep -q 'php -S'; then
+        _log_cleanup "Убиваем старый php -S (pid $_pid) на порту $_port"
+        kill "$_pid" 2>/dev/null || true
+      fi
+    done
+  done
+  sleep 1
+fi
 systemctl --user daemon-reload
 systemctl --user enable gitstore.service gitid.service 2>/dev/null || true
 [ -f "$HOME/.config/systemd/user/gitproject.service" ] && systemctl --user enable gitproject.service 2>/dev/null || true

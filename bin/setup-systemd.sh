@@ -11,6 +11,9 @@ _detect_hub_root() {
   return 1
 }
 HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
+if [ -L "$HUB_ROOT" ]; then
+  echo -e "3[1;33m[!]3[0m $HUB_ROOT — симлинк на $(readlink -f "$HUB_ROOT"). Убедитесь, что старые данные не мешают установке." >&2
+fi
 set -e
 
 BASE_DIR="$HUB_ROOT"
@@ -59,11 +62,32 @@ WantedBy=default.target
 EOT
 fi
 
+# ---------- Очистка legacy-юнитов и портов ----------
+if [ -z "${_GITPROJECT_LEGACY_CLEANED:-}" ]; then
+  _GITPROJECT_LEGACY_CLEANED=1
+  _log_cleanup() { echo -e "\033[1;32m[+]\033[0m $*"; }
+  if systemctl --user list-unit-files 2>/dev/null | grep -q '^gitproject-workspace\.service'; then
+    _log_cleanup "Останавливаем legacy gitproject-workspace.service"
+    systemctl --user stop gitproject-workspace.service 2>/dev/null || true
+    systemctl --user disable gitproject-workspace.service 2>/dev/null || true
+  fi
+  systemctl --user stop gitproject.service gitstore.service gitid.service 2>/dev/null || true
+  for _port in 8000 8080 8081; do
+    _pids=$(ss -tlnp 2>/dev/null | awk -v p=":${_port}" '$4 ~ p {print $NF}' | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | sort -u)
+    for _pid in $_pids; do
+      if ps -p "$_pid" -o args= 2>/dev/null | grep -q 'php -S'; then
+        _log_cleanup "Убиваем старый php -S (pid $_pid) на порту $_port"
+        kill "$_pid" 2>/dev/null || true
+      fi
+    done
+  done
+  sleep 1
+fi
 systemctl --user daemon-reload
 systemctl --user enable gitproject.service gitstore.service gitid.service 2>/dev/null || true
 
 if [ "${1:-}" = "--from-web" ]; then
-    systemctl --user restart gitproject.service gitid.service 2>/dev/null || true
+    systemctl --user restart gitproject.service gitstore.service gitid.service 2>/dev/null || true
 else
     systemctl --user restart gitproject.service gitstore.service gitid.service 2>/dev/null || true
 fi

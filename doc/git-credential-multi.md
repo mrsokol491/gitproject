@@ -20,6 +20,5 @@ Credential helper нескольких Git-хостов для git (credential.h
 - Вывод: username=… / password=… ; при пустом токене — подсказка в stderr и exit 0.
 
 ## Ограничения
-- .env читается по $HOME/gitproject/.env. На устройстве с другим путём создайте симлинк:
-  ln -s ~/ИмяВашейПапки/gitproject ~/gitproject
+- .env ищется по HUB_ROOT (определяется от расположения скрипта), а при отсутствии — в $HOME/gitproject/.env. Симлинк не нужен.
 - Токены не логируются.
