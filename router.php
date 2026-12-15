@@ -34,40 +34,16 @@ $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $uri = is_string($uri) ? rawurldecode($uri) : '/';
 $uri = (string) (preg_replace('#/+#', '/', $uri) ?? '/');
 
-// --- 0) Basic Auth для LAN ---------------------------------------------------
-$remoteAddr = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-$isLoopback = in_array($remoteAddr, ['127.0.0.1', '::1'], true);
+// APP_BASE_PATH: префикс хаба для App\Support\Url.
+// Покрывает /hub/, /hub/project/<slug>/ и любые будущие ветки хаба.
+// Ветки /hub/app/<slug> и /<slug> ниже перезапишут его своим префиксом.
+$_SERVER['APP_BASE_PATH'] = ($uri === '/hub' || str_starts_with($uri, '/hub/')) ? '/hub' : '';
 
-if (!$isLoopback) {
-    $networkPassword = '';
-    if (is_file($envFile)) {
-        foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-            $line = trim($line);
-            if (str_starts_with($line, 'NETWORK_PASSWORD=')) {
-                $networkPassword = trim(substr($line, strlen('NETWORK_PASSWORD=')));
-                break;
-            }
-        }
-    }
-
-    if ($networkPassword === '') {
-        error_log('HUB: NETWORK_PASSWORD не задан в .env — доступ из LAN запрещён');
-        http_response_code(503);
-        header('Content-Type: text/plain; charset=utf-8');
-        echo "503 Service Unavailable: auth not configured\n";
-        return true;
-    }
-
-    $sentPassword = $_SERVER['PHP_AUTH_PW'] ?? null;
-    if ($sentPassword === null || !hash_equals($networkPassword, $sentPassword)) {
-        header('WWW-Authenticate: Basic realm="GitProject Workspace Hub", charset="UTF-8"');
-        http_response_code(401);
-        header('Content-Type: text/plain; charset=utf-8');
-        echo "401 Unauthorized\n";
-        return true;
-    }
+// --- 0) Доступ: реальный IP за nginx, Basic Auth для LAN, CSRF для записи -----
+require_once __DIR__ . '/src/autoload.php';
+if (!\App\Support\Gate::handle($envFile, $uri)) {
+    return true;
 }
-
 // --- 1) Сам хаб: / и /assets/* ----------------------------------------------
 if ($uri === '/' || $uri === '/index.php') {
     $file = __DIR__ . '/index.php';
@@ -234,6 +210,7 @@ if (preg_match('#^/hub/app/([a-z0-9][a-z0-9_-]{0,62})(/.*)?$#', $uri, $m) === 1)
 if ($uri === '/hub' || str_starts_with($uri, '/hub/')) {
     $file = $hubRoot . '/index.php';
     if (is_file($file)) {
+        $_SERVER['APP_BASE_PATH']    = '/hub';
         $_SERVER['HUB_ROOT']         = $hubRoot;
         $_SERVER['SCRIPT_FILENAME']  = $file;
         $_SERVER['SCRIPT_NAME']      = '/index.php';

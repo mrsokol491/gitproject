@@ -290,7 +290,7 @@ foreach ($projects as $p) {
 
 if ($project !== null) {
     $ws_title = $project['name'] . ' · GitProject';
-    $ws_crumb = 'Workspace / <a href="/?view=home">Проекты</a> / ' . htmlspecialchars($project['name']);
+    $ws_crumb = 'Workspace / <a href="' . htmlspecialchars(\App\Support\Url::to('/?view=home')) . '">Проекты</a> / ' . htmlspecialchars($project['name']);
     $ws_pills = '';
     $ws_search_ph = 'Поиск (на главной)';
 } elseif ($ws_view === 'home') {

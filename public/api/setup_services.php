@@ -28,6 +28,6 @@ exec('nohup bash -c ' . escapeshellarg($cmd) . ' >/dev/null 2>&1 &');
 <h1>⚙️ Автозапуск сервисов запущен</h1>
 <p>Через 2–3 секунды службы будут перезапущены. Обновите страницу.</p>
 <p>Лог: <code><?= htmlspecialchars($log) ?></code></p>
-<p><a href="/">← Вернуться на главную</a></p>
+<p><a href="/hub/">← Вернуться на главную</a></p>
 </body>
 </html>

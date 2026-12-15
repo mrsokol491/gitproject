@@ -1,21 +1,40 @@
+# Внешние сервисы: ставятся install.sh, не часть репозитория хаба
 /gitid/
 /gitstore/
-# Workspace VSCode
-*.code-workspace
+
 # Секреты
 .env
-# Логи и приватные данные хаба
-!/data/.gitkeep
+.env.*
+!.env.example
+
+# Приватные данные и логи хаба
 /data/*
-# Контейнер репозиториев других проектов
-!/projects/.gitkeep
-/projects/*
-# Логи и служебные файлы
+!/data/.gitkeep
+/storage/
+/vendor/
 *.log
-*.ged
+
+# Контейнер репозиториев других проектов
+/projects/*
+!/projects/.gitkeep
+
+# Артефакты БД и данных
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
+*.ged
+
+# Мусор редакторов и бэкапы
+*.bak
+*.orig
+*.rej
+*.save
+*.tmp
+*~
 /.idea/
 /.giga*/
+*.code-workspace
+
+# Данные внутри bin/ — следствие ошибки путей в старых скриптах
+/bin/data/

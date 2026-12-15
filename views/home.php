@@ -23,7 +23,7 @@ if ($project === null): ?>
     </thead>
     <?php if ($projects === []): ?>
       <tbody>
-        <tr><td colspan="6" class="ws-empty">📂 В projects/ пока нет репозиториев. <a class="btn btn--primary" href="/?view=git-add" id="empty-go-add">➕ Добавить git</a></td></tr>
+        <tr><td colspan="6" class="ws-empty">📂 В projects/ пока нет репозиториев. <a class="btn btn--primary" href="<?= htmlspecialchars(\App\Support\Url::to('/?view=git-add')) ?>" id="empty-go-add">➕ Добавить git</a></td></tr>
       </tbody>
     <?php else: ?>
       <?php foreach (['PHP', 'Node.js', 'unknown'] as $grp): ?>

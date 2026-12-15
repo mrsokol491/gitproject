@@ -12,7 +12,7 @@ _detect_hub_root() {
 }
 HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
 if [ -L "$HUB_ROOT" ]; then
-  echo -e "3[1;33m[!]3[0m $HUB_ROOT — симлинк на $(readlink -f "$HUB_ROOT"). Убедитесь, что старые данные не мешают установке." >&2
+  echo -e "\033[1;33m[!]\033[0m $HUB_ROOT — симлинк на $(readlink -f "$HUB_ROOT"). Убедитесь, что старые данные не мешают установке." >&2
 fi
 set -euo pipefail
 
@@ -55,6 +55,12 @@ ensure_php() {
   if command -v apt >/dev/null 2>&1; then
     . /etc/os-release || true
     local id="${ID:-}"
+  local like="${ID_LIKE:-}"
+  # Mint (ID=linuxmint, ID_LIKE="ubuntu debian") раньше падал в else и обрывал установку.
+  case " $id $like " in
+    *" ubuntu "*) id="ubuntu" ;;
+    *" debian "*) id="debian" ;;
+  esac
     if [ "$id" = "ubuntu" ]; then
       if ! apt-cache policy php8.3-cli 2>/dev/null | grep -q 'Candidate:'; then
         log "Добавляем PPA ondrej/php..."
@@ -148,6 +154,28 @@ ensure_openssl
 ensure_php
 ensure_composer
 ensure_nginx
+
+# ---------- обязательные расширения PHP ----------
+# В dnf-ветках pdo_sqlite не ставится явно: без него GitID и GitStore не поднимутся.
+_php_mods="$(php -m 2>/dev/null || true)"
+for _ext in pdo_sqlite mbstring openssl curl json session xml; do
+  case $'\n'"$_php_mods"$'\n' in
+    *$'\n'"$_ext"$'\n'*) continue ;;
+  esac
+  warn "Расширение PHP $_ext отсутствует — пробую доустановить"
+  if command -v apt >/dev/null 2>&1; then
+    sudo apt install -y "php8.3-$_ext" >/dev/null 2>&1 || true
+  elif command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y "php-$_ext" >/dev/null 2>&1 || true
+  fi
+done
+_php_mods="$(php -m 2>/dev/null || true)"
+for _ext in pdo_sqlite mbstring openssl curl; do
+  case $'\n'"$_php_mods"$'\n' in
+    *$'\n'"$_ext"$'\n'*) log "расширение $_ext — OK" ;;
+    *) err "Расширение PHP $_ext не установлено. GitID/GitStore не заработают."; exit 1 ;;
+  esac
+done
 
 # ---------- проверка php.ini ----------
 ALLOW=$(php -r 'echo ini_get("allow_url_fopen");' 2>/dev/null || echo "")
@@ -311,93 +339,100 @@ if [ ! -f /etc/ssl/certs/gitproject.crt ] || [ ! -f /etc/ssl/private/gitproject.
   sudo openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
     -keyout /etc/ssl/private/gitproject.key \
     -out /etc/ssl/certs/gitproject.crt \
-    -subj "/CN=$IP" >/dev/null 2>&1
+    -subj "/CN=$IP" \
+    -addext "subjectAltName=IP:$IP,IP:127.0.0.1,DNS:localhost" \
+    -addext "extendedKeyUsage=serverAuth" >/dev/null 2>&1
   sudo chmod 600 /etc/ssl/private/gitproject.key
+fi
+
+# Существующий сертификат мог остаться без SAN — перегенерируем при необходимости.
+if [ -x "$BASE/bin/admin/renew-cert.sh" ]; then
+  bash "$BASE/bin/admin/renew-cert.sh" || warn "Не удалось обновить сертификат с SAN"
 fi
 
 # ---------- nginx ----------
 log "Настраиваем Nginx..."
 NGINX_CONF_CONTENT=$(cat << 'NGINX_EOF'
+# HTTP: только редирект. Basic Auth по открытому HTTP передаёт пароль открытым текстом.
 server {
     listen 80;
+    server_name _;
+    return 301 https://$host$request_uri;
+}
+
+server {
     listen 443 ssl;
     server_name _;
 
     ssl_certificate /etc/ssl/certs/gitproject.crt;
     ssl_certificate_key /etc/ssl/private/gitproject.key;
-
     client_max_body_size 64m;
+
+    # HSTS не включаем: самоподписанный сертификат + HSTS = блокировка доступа.
 
     location /gitid/ {
         proxy_pass http://127.0.0.1:8081;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
 
     location /store/ {
         proxy_pass http://127.0.0.1:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
 
-    # GitProject assets (абсолютные пути из HTML)
+    # Ассеты хаба перечислены явно: у GitStore свои /assets/store.css,
+    # /assets/self-update.js, /assets/icon-192.png. Общий /assets/ их перехватит.
     location = /assets/style.css {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
+
     location /assets/css/ {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
+
     location /assets/js/ {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
 
-    # GitProject assets, если HTML использует пути под /hub/
     location /hub/assets/ {
         proxy_pass http://127.0.0.1:8000/assets/;
-        proxy_set_header Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
 
-    # GitProject API (JS может обращаться к /api/...)
     location /api/ {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
 
     location /hub/ {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header Accept-Encoding "";
-
-        # чтобы ссылки ?view=... оставались внутри /hub/
-        sub_filter 'href="/?view=' 'href="/hub/?view=';
-        sub_filter_once off;
-
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
 
     location / {
         proxy_pass http://127.0.0.1:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
+        include /etc/nginx/snippets/gitproject-proxy.conf;
     }
 }
 NGINX_EOF
 )
+
+sudo mkdir -p /etc/nginx/snippets
+sudo tee /etc/nginx/snippets/gitproject-proxy.conf >/dev/null <<'PROXY_EOF'
+# Общие заголовки для всех backend GitProject.
+# X-Real-IP обязателен: без него PHP видит 127.0.0.1 и считает любой LAN-запрос локальным.
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-Host $host;
+# Долгие git-операции не должны обрываться на дефолтных 60s.
+proxy_read_timeout 300s;
+proxy_send_timeout 300s;
+PROXY_EOF
 
 if [ -d /etc/nginx/sites-available ]; then
   printf '%s\n' "$NGINX_CONF_CONTENT" | sudo tee /etc/nginx/sites-available/gitproject >/dev/null
@@ -525,7 +560,7 @@ warn "Нажмите «Дополнительно» → «Перейти на с
 
 # Финальное применение IP и копирование start.sh
 if [ -f "$BASE/gitstore/start.sh" ]; then
-  cp "$BASE/gitstore/start.sh" "$BASE/start.sh"
+  # не подменяем start.sh хаба версией из GitStore: у них разные задачи
   chmod +x "$BASE/start.sh"
   bash "$BASE/start.sh" || true
 fi
