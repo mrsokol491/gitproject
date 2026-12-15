@@ -1,3 +1,4 @@
+const HUB_BASE = (window.location.pathname === '/hub' || window.location.pathname.startsWith('/hub/')) ? '/hub' : '';
 // remote-badges.js — панель «Хосты проекта»: выбор целей push (мульти) и источника pull (один).
 // ES-модуль без window-глобалов. Монтируется перед #proj-update / строкой сравнения / в начало контента.
 // Slug: URL /hub/project/<slug>, body.dataset.slug или ?slug=.

@@ -34,10 +34,11 @@ function monogramHtml(name) {
 }
 
 // --- Навигация сайдбара и счётчик каталога ------------------------------------
+const HUB_BASE = (window.location.pathname === '/hub' || window.location.pathname.startsWith('/hub/')) ? '/hub' : '';
 const navAdd = $('nav-git-add');
-if (navAdd) { navAdd.addEventListener('click', () => { window.location.href = '/?view=git-add'; }); }
+if (navAdd) { navAdd.addEventListener('click', () => { window.location.href = HUB_BASE + '/?view=git-add'; }); }
 const emptyAdd = $('empty-go-add');
-if (emptyAdd) { emptyAdd.addEventListener('click', (e) => { e.preventDefault(); window.location.href = '/?view=git-add'; }); }
+if (emptyAdd) { emptyAdd.addEventListener('click', (e) => { e.preventDefault(); window.location.href = HUB_BASE + '/?view=git-add'; }); }
 const marketCount = document.querySelector('a[href="/?view=market"] .ws-count');
 if (marketCount) { marketCount.textContent = String(MARKET_ITEMS.length); }
 
@@ -537,7 +538,7 @@ if (view === 'git-add') {
       if (r.ok) {
         log.textContent = '✅ Готово: projects/' + local + '/\n' + (r.data?.log || '');
         toast('Проект клонирован: ' + local);
-        setTimeout(() => { window.location.href = '/?view=home'; }, 1200);
+        setTimeout(() => { window.location.href = HUB_BASE + '/?view=home'; }, 1200);
       } else {
         log.textContent = '✗ ' + (r.error || 'Ошибка клонирования') + '\n' + (r.data?.log || '')
           + '\n\nВручную:\ngit clone ' + cloneTemplate(p.id, p.domain, p.owner, p.slug) + ' ~/gitproject/projects/' + local;

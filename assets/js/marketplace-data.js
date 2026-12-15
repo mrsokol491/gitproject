@@ -1,3 +1,4 @@
+const HUB_BASE = (window.location.pathname === '/hub' || window.location.pathname.startsWith('/hub/')) ? '/hub' : '';
 // marketplace-data.js — каталог маркетплейса. Единственный источник записей.
 // Никакой БД: правки каталога = правки этого файла + коммит.
 export const MARKET_HOSTS = {
