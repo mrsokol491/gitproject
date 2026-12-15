@@ -81,17 +81,7 @@ git clone https://gitverse.ru/<owner>/<slug>.git ~/gitproject/projects/<slug>
 ~/gitproject/bin/hub/gitproject-update.sh
 ~~~
 
-### 6. Настройка хостов и токенов (опционально)
-`.env` хаба создаётся вручную — установщик его не трогает (там пароль LAN
-и токены хостов, у каждого пользователя свои):
-~~~bash
-cp ~/gitproject/.env.example ~/gitproject/.env
-chmod 600 ~/gitproject/.env
-# заполните *_HUB_USER / *_HUB_TOKEN / *_PROJECT_USER / *_PROJECT_TOKEN
-# и при необходимости NETWORK_PASSWORD для Basic Auth из LAN
-~~~
-
-### 7. Credential helper (ручная настройка, если не использовали install-user.sh)
+### 6. Credential helper (ручная настройка, если не использовали install-user.sh)
 <details>
 <summary>Альтернативный способ</summary>
 

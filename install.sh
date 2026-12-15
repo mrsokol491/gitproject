@@ -459,6 +459,12 @@ if [ -f "$BASE/gitstore/start.sh" ]; then
   bash "$BASE/start.sh" || true
 fi
 
+# ---------- .env хаба (создаётся автоматически) ----------
+if [ -f "$BASE/.env.example" ] && [ ! -f "$BASE/.env" ]; then
+  cp "$BASE/.env.example" "$BASE/.env"
+  chmod 600 "$BASE/.env"
+  log "Создан $BASE/.env из .env.example (токены можно добавить через интерфейс «Хосты и токены»)"
+fi
 # Опционально: настроить git identity (если интерактивно и hub установлен)
 if [ -t 0 ] && [ -x "$BASE/bin/install-user.sh" ]; then
   echo
