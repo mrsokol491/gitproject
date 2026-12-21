@@ -89,6 +89,7 @@ if (is_readable($wsEnv)) {
 
 <div class="mp-toast" id="mp-toast" hidden></div>
 <script type="module" src="/assets/js/project-page.js?v=19"></script>
+<script type="module" src="/assets/js/project-git.js?v=1"></script>
 <script type="module" src="/assets/js/workspace.js?v=12"></script>
 
 <form id="setup_services_form" method="POST" action="<?= htmlspecialchars(\App\Support\Url::to('/api/setup_services.php')) ?>" style="position:fixed; bottom:20px; right:20px; z-index:9999;">

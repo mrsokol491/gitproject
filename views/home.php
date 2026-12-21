@@ -84,6 +84,38 @@ if ($project === null): ?>
   <header class="project-header">
     <h1 class="project-title"><span class="dot dot--<?= $project['dot'] ?>"></span><?= htmlspecialchars($project['name']) ?></h1>
   </header>
+  <nav class="pg-tabs" id="pg-tabs" role="tablist" data-slug="<?= htmlspecialchars($project['name']) ?>" aria-label="Разделы проекта">
+    <button type="button" class="pg-tab-btn" data-pg-tab="overview" role="tab">Обзор</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="sync" role="tab">Синхронизация</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="commit" role="tab">Коммит</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="branches" role="tab">Ветки</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="tags" role="tab">Теги</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="history" role="tab">История</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="rollback" role="tab">Откат</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="undo" role="tab">Undo</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="files" role="tab">Файлы</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="meta" role="tab">Метаданные</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="danger" role="tab">Опасная зона</button>
+  </nav>
+  <p class="pg-hint" id="pg-hint"></p>
+  <section class="pg-tab" id="pg-tab-overview" role="tabpanel">
+    <div class="pg-dyn" id="pg-overview">Загрузка…</div>
+    <div class="pg-ops">
+      <h3 class="action-group-title">Последние операции</h3>
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-ops-errors"> только ошибки</label>
+      <div id="pg-ops-list"></div>
+    </div>
+  </section>
+  <section class="pg-tab" id="pg-tab-sync" role="tabpanel" hidden></section>
+  <section class="pg-tab" id="pg-tab-commit" role="tabpanel" hidden><p class="pg-soon">Коммит, add и notes — этап B.</p></section>
+  <section class="pg-tab" id="pg-tab-branches" role="tabpanel" hidden><p class="pg-soon">Ветки — этап B.</p></section>
+  <section class="pg-tab" id="pg-tab-tags" role="tabpanel" hidden><p class="pg-soon">Теги и релизы — этап B.</p></section>
+  <section class="pg-tab" id="pg-tab-history" role="tabpanel" hidden></section>
+  <section class="pg-tab" id="pg-tab-rollback" role="tabpanel" hidden><p class="pg-soon">Reset/revert/cherry-pick/stash — этап D.</p></section>
+  <section class="pg-tab" id="pg-tab-undo" role="tabpanel" hidden><div class="pg-dyn" id="pg-reflog">Загрузка…</div></section>
+  <section class="pg-tab" id="pg-tab-files" role="tabpanel" hidden></section>
+  <section class="pg-tab" id="pg-tab-meta" role="tabpanel" hidden></section>
+  <section class="pg-tab" id="pg-tab-danger" role="tabpanel" hidden></section>
 
   <section class="project-info">
     <?php if ($project['description'] !== ''): ?>
