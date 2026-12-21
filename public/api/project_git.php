@@ -44,7 +44,7 @@ if ($method === 'POST') {
 }
 
 $readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity', 'remote_list', 'sync_job_status'];
-$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove'];
+$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove', 'reset_soft', 'reset_mixed', 'reset_hard', 'revert_commit', 'cherry_pick', 'stash_save', 'stash_apply', 'stash_drop', 'reflog_reset', 'tag_push'];
 if (!in_array($action, $readActions, true) && !in_array($action, $writeActions, true)) {
     respond(false, ['error' => 'неизвестное действие: ' . $action], 'unknown_action');
 }
@@ -337,6 +337,153 @@ if ($action === 'sync_job_status') {
     ]);
 }
 
+if ($action === 'log_commits') {
+    $limit = max(1, min(100, (int)($_GET['limit'] ?? 20)));
+    $r = GitOps::run($slug, ['log', '-n', (string)$limit, '--date=short', '--format=%h%x09%ad%x09%an%x09%s']);
+    $rows = [];
+    foreach (array_filter(explode("\n", trim($r['stdout']))) as $line) {
+        $p = explode("\t", $line, 4);
+        $rows[] = ['sha' => $p[0] ?? '', 'date' => $p[1] ?? '', 'author' => $p[2] ?? '', 'subject' => $p[3] ?? ''];
+    }
+    respond(true, ['commits' => $rows]);
+}
+if ($action === 'diff_commits') {
+    $from = (string)($_GET['from'] ?? '');
+    $to = (string)($_GET['to'] ?? '');
+    if (!shaOk($from) || !shaOk($to)) {
+        respond(false, ['error' => 'нужны sha (4..40 hex) для from и to'], 'validation');
+    }
+    $r = GitOps::run($slug, ['diff', $from, $to]);
+    respond(true, ['diff' => $r['stdout']]);
+}
+if ($action === 'diff_worktree') {
+    $r = GitOps::run($slug, ['diff', 'HEAD']);
+    if (!$r['ok']) {
+        respond(false, ['error' => trim($r['stderr'] ?: 'ошибка diff')], 'git_error');
+    }
+    respond(true, ['diff' => $r['stdout']]);
+}
+if ($action === 'stash_list') {
+    $r = GitOps::run($slug, ['stash', 'list', '--date=short']);
+    $rows = [];
+    foreach (array_filter(explode("\n", trim($r['stdout']))) as $line) {
+        // Формат: stash@{0}: WIP on master: 1234567 msg
+        if (preg_match('/^(stash@\{\d+\}):\s+([^:]+):\s+(.+)$/', $line, $m)) {
+            $rows[] = ['ref' => $m[1], 'date' => trim($m[2]), 'subject' => trim($m[3])];
+        }
+    }
+    respond(true, ['stashes' => $rows]);
+}
+if ($action === 'reset_soft') {
+    $sha = (string)($body['sha'] ?? '');
+    if (!shaOk($sha)) {
+        respond(false, ['error' => 'нужен sha (4..40 hex)'], 'validation');
+    }
+    finish($slug, 'reset_soft', GitOps::run($slug, ['reset', '--soft', $sha]), ['sha' => $sha]);
+}
+if ($action === 'reset_mixed') {
+    $sha = (string)($body['sha'] ?? '');
+    if (!shaOk($sha)) {
+        respond(false, ['error' => 'нужен sha (4..40 hex)'], 'validation');
+    }
+    finish($slug, 'reset_mixed', GitOps::run($slug, ['reset', '--mixed', $sha]), ['sha' => $sha]);
+}
+if ($action === 'reset_hard') {
+    if (!confirmOk($body)) {
+        respond(false, ['error' => 'reset --hard требует confirm=YES'], 'confirm');
+    }
+    $sha = (string)($body['sha'] ?? '');
+    if (!shaOk($sha)) {
+        respond(false, ['error' => 'нужен sha (4..40 hex)'], 'validation');
+    }
+    finish($slug, 'reset_hard', GitOps::run($slug, ['reset', '--hard', $sha]), ['sha' => $sha]);
+}
+if ($action === 'revert_commit') {
+    $sha = (string)($body['sha'] ?? '');
+    if (!shaOk($sha)) {
+        respond(false, ['error' => 'нужен sha (4..40 hex)'], 'validation');
+    }
+    finish($slug, 'revert_commit', GitOps::run($slug, ['revert', '--no-edit', $sha]), ['sha' => $sha]);
+}
+if ($action === 'cherry_pick') {
+    $sha = (string)($body['sha'] ?? '');
+    if (!shaOk($sha)) {
+        respond(false, ['error' => 'нужен sha (4..40 hex)'], 'validation');
+    }
+    finish($slug, 'cherry_pick', GitOps::run($slug, ['cherry-pick', '--no-edit', $sha]), ['sha' => $sha]);
+}
+if ($action === 'stash_save') {
+    $msg = trim((string)($body['message'] ?? 'WIP'));
+    if (mb_strlen($msg) > 500) {
+        respond(false, ['error' => 'сообщение stash до 500 символов'], 'validation');
+    }
+    finish($slug, 'stash_save', GitOps::run($slug, ['stash', 'push', '-m', $msg]));
+}
+if ($action === 'stash_apply') {
+    $ref = (string)($body['ref'] ?? '');
+    if (!preg_match('/^stash@\{[0-9]+\}$/', $ref)) {
+        respond(false, ['error' => 'ref: stash@{N}'], 'validation');
+    }
+    finish($slug, 'stash_apply', GitOps::run($slug, ['stash', 'apply', $ref]), ['ref' => $ref]);
+}
+if ($action === 'stash_drop') {
+    if (!confirmOk($body)) {
+        respond(false, ['error' => 'удаление stash требует confirm=YES'], 'confirm');
+    }
+    $ref = (string)($body['ref'] ?? '');
+    if (!preg_match('/^stash@\{[0-9]+\}$/', $ref)) {
+        respond(false, ['error' => 'ref: stash@{N}'], 'validation');
+    }
+    finish($slug, 'stash_drop', GitOps::run($slug, ['stash', 'drop', $ref]), ['ref' => $ref]);
+}
+if ($action === 'reflog_reset') {
+    if (!confirmOk($body)) {
+        respond(false, ['error' => 'reset по reflog требует confirm=YES'], 'confirm');
+    }
+    $entry = (string)($body['entry'] ?? '');
+    if (!preg_match('/^HEAD@\{[0-9]+\}$/', $entry)) {
+        respond(false, ['error' => 'entry: HEAD@{N}'], 'validation');
+    }
+    finish($slug, 'reflog_reset', GitOps::run($slug, ['reset', '--hard', $entry]), ['entry' => $entry]);
+}
+
+if ($action === 'tag_push') {
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя тега'], 'validation');
+    }
+    $remotes = $body['remotes'] ?? 'all';
+    if ($remotes === 'all') {
+        $rl = GitOps::run($slug, ['remote']);
+        $remotes = array_values(array_filter(explode("\n", trim($rl['stdout']))));
+    }
+    if (!is_array($remotes) || $remotes === []) {
+        respond(false, ['error' => 'нет remote для публикации'], 'validation');
+    }
+    $results = [];
+    $okAll = true;
+    foreach ($remotes as $rm) {
+        $rm = (string)$rm;
+        if (!refNameOk($rm)) {
+            $results[] = ['remote' => $rm, 'ok' => false, 'stderr' => 'некорректное имя remote'];
+            $okAll = false;
+            continue;
+        }
+        $r = GitOps::run($slug, ['push', $rm, 'refs/tags/' . $name], 60);
+        $results[] = ['remote' => $rm, 'ok' => $r['ok'], 'stderr' => $r['ok'] ? '' : mb_substr($r['stderr'], 0, 300)];
+        if (!$r['ok']) {
+            $okAll = false;
+        }
+    }
+    GitOps::appendLog($slug, [
+        'action' => 'tag_push',
+        'result' => $okAll ? 'ok' : 'error',
+        'tag' => $name,
+        'stderr' => $okAll ? '' : mb_substr((string)json_encode(array_values(array_filter($results, static fn(array $x): bool => !$x['ok'])), JSON_UNESCAPED_UNICODE), 0, 500),
+    ]);
+    respond($okAll, $okAll ? ['results' => $results] : ['error' => 'публикация тега завершилась с ошибками', 'results' => $results], $okAll ? '' : 'git_error');
+}
+
 if ($action === 'overview') {
     respond(true, GitOps::overview($slug));
 }
@@ -350,7 +497,7 @@ if ($action === 'reflog_list') {
     respond(true, ['reflog' => GitOps::reflogList($slug, $limit)]);
 }
 if ($action === 'branch_list') {
-    $r = GitOps::run($slug, ['branch', '--format=%(refname:short)%09%(objectname:short)%09%(HEAD)']);
+    $r = GitOps::run($slug, ['for-each-ref', '--format=%(refname:short)%09%(objectname:short)%09%(HEAD)', 'refs/heads/']);
     $rows = [];
     foreach (array_filter(explode("\n", trim($r['stdout']))) as $line) {
         $p = explode("\t", $line, 3);

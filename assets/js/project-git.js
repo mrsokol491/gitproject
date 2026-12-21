@@ -162,7 +162,7 @@ async function loadTags() {
   if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
   box.innerHTML = r.data.tags.length
     ? '<table><thead><tr><th>Тег</th><th>HEAD</th><th></th></tr></thead><tbody>'
-      + r.data.tags.map((t) => '<tr><td>' + esc(t.name) + '</td><td><code>' + esc(t.sha) + '</code></td><td><button type="button" class="btn btn--danger" data-tg="delete" data-name="' + esc(t.name) + '">Удалить</button></td></tr>').join('') + '</tbody></table>'
+      + r.data.tags.map((t) => '<tr><td>' + esc(t.name) + '</td><td><code>' + esc(t.sha) + '</code></td><td><button type="button" class="btn" data-tg="push" data-name="' + esc(t.name) + '">Опубликовать</button> <button type="button" class="btn btn--danger" data-tg="delete" data-name="' + esc(t.name) + '">Удалить</button></td></tr>').join('') + '</tbody></table>'
     : '<p class="pg-soon">Тегов нет.</p>';
 }
 $('pg-commit-do')?.addEventListener('click', async () => {
@@ -205,14 +205,26 @@ $('pg-branch-list')?.addEventListener('click', async (ev) => {
   logTo('pg-branch-log', await gjPost(action, body));
   loadBranches();
 });
+async function tagPush(name) {
+  return gjPost('tag_push', { slug: slugOf(), name, remotes: 'all' });
+}
 $('pg-tag-create')?.addEventListener('click', async () => {
-  logTo('pg-tag-log', await gjPost('tag_create', { slug: slugOf(), name: ($('pg-tag-name')?.value || '').trim(), message: ($('pg-tag-msg')?.value || '').trim() }));
+  const name = ($('pg-tag-name')?.value || '').trim();
+  const r = await gjPost('tag_create', { slug: slugOf(), name, message: ($('pg-tag-msg')?.value || '').trim() });
+  logTo('pg-tag-log', r);
+  if (r.ok && $('pg-tag-publish')?.checked) {
+    logTo('pg-tag-log', await tagPush(name));
+  }
   loadTags();
 });
 $('pg-tag-refresh')?.addEventListener('click', loadTags);
 $('pg-tag-list')?.addEventListener('click', async (ev) => {
   const btn = ev.target.closest('[data-tg]');
   if (!btn) { return; }
+  if (btn.dataset.tg === 'push') {
+    logTo('pg-tag-log', await tagPush(btn.dataset.name));
+    return;
+  }
   if (!askYes('Удалить тег ' + btn.dataset.name + '?')) { return; }
   logTo('pg-tag-log', await gjPost('tag_delete', { slug: slugOf(), name: btn.dataset.name, confirm: 'YES' }));
   loadTags();

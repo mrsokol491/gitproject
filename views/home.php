@@ -152,6 +152,7 @@ if ($project === null): ?>
       <div id="pg-tag-list"></div>
       <input type="text" id="pg-tag-name" maxlength="100" placeholder="Имя тега (1.2.3)">
       <input type="text" id="pg-tag-msg" maxlength="2000" placeholder="Сообщение аннотации">
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-tag-publish" checked> сразу опубликовать на все remote</label>
       <button type="button" class="btn" id="pg-tag-create">Создать аннотированный тег</button>
       <button type="button" class="btn" id="pg-tag-refresh">Обновить список</button>
       <pre class="hub-log" id="pg-tag-log" hidden></pre>
