@@ -430,3 +430,12 @@ code, pre, .version-tag, .hub-log, .fm-view, .mp-log { font-family: var(--ws-mon
 .pg-op-row { border-left: 3px solid transparent; padding: .3rem .5rem; margin: .15rem 0; border-radius: 0 4px 4px 0; }
 .pg-op-ok { border-left-color: #4ade80; }
 .pg-op-err { border-left-color: #f87171; background: rgba(248,113,113,.08); }
+
+/* --- issue #15: фикс форм — чекбоксы в строке с подписью, без пустот --- */
+.pg-form { max-width: 760px; }
+.pg-form input[type="checkbox"] { display: inline-block; width: auto; margin: 0; vertical-align: middle; }
+.pg-form .pg-ops-filter { display: flex; align-items: center; gap: .45rem; margin: .35rem 0; font-size: .8rem; color: var(--muted, #94a3b8); }
+.pg-form input:not([type="checkbox"]), .pg-form textarea, .pg-form select { display: block; width: 100%; max-width: none; margin: .3rem 0; }
+.pg-form textarea { min-height: 4.2rem; }
+.pg-form .hub-log { max-width: none; }
+.pg-form .pg-soon { margin: .2rem 0; }
