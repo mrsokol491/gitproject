@@ -43,21 +43,207 @@ if ($method === 'POST') {
     }
 }
 
-$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list'];
-if (!in_array($action, $readActions, true)) {
-    respond(false, ['error' => 'неизвестное действие этапа A: ' . $action], 'unknown_action');
+$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity'];
+$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template'];
+if (!in_array($action, $readActions, true) && !in_array($action, $writeActions, true)) {
+    respond(false, ['error' => 'неизвестное действие: ' . $action], 'unknown_action');
+}
+if (in_array($action, $writeActions, true) && $method !== 'POST') {
+    respond(false, ['error' => 'действие требует POST'], 'method');
 }
 
 if ($action === 'csrf') {
     respond(true, ['csrf' => (string)$_SESSION['csrf_token'], 'csrf_token' => (string)$_SESSION['csrf_token']]);
 }
 
-try {
-    GitOps::repoPath($slug);
-} catch (RuntimeException $e) {
-    respond(false, ['error' => $e->getMessage()], 'bad_slug');
+if (!in_array($action, ['composer_templates', 'identity'], true)) {
+    try {
+        GitOps::repoPath($slug);
+    } catch (RuntimeException $e) {
+        respond(false, ['error' => $e->getMessage()], 'bad_slug');
+    }
 }
 
+function confirmOk(array $body): bool
+{
+    return ($body['confirm'] ?? '') === 'YES';
+}
+function refNameOk(string $n): bool
+{
+    return $n !== '' && strlen($n) <= 100
+        && preg_match('/^[A-Za-z0-9._\/-]+$/', $n) === 1
+        && !str_starts_with($n, '-') && !str_contains($n, '..')
+        && !str_contains($n, '//') && !str_ends_with($n, '/') && !str_ends_with($n, '.');
+}
+function shaOk(string $s): bool
+{
+    return preg_match('/^[0-9a-f]{4,40}$/', $s) === 1;
+}
+function finish(string $slug, string $action, array $r, array $extra = []): never
+{
+    GitOps::appendLog($slug, array_merge([
+        'action' => $action,
+        'result' => $r['ok'] ? 'ok' : 'error',
+        'stderr' => $r['stderr'] ?? '',
+    ], $extra));
+    respond($r['ok'], $r['ok'] ? ['stdout' => $r['stdout']] : ['error' => trim((string)($r['stderr'] ?? '')) ?: 'ошибка git'], $r['ok'] ? '' : 'git_error');
+}
+function branchOf(string $slug): string
+{
+    return trim(GitOps::run($slug, ['rev-parse', '--abbrev-ref', 'HEAD'])['stdout']);
+}
+function headOf(string $slug): string
+{
+    return trim(GitOps::run($slug, ['rev-parse', '--short', 'HEAD'])['stdout']);
+}
+
+if ($action === 'commit') {
+    $msg = trim((string)($body['message'] ?? ''));
+    if ($msg === '' || mb_strlen($msg) > 2000) {
+        respond(false, ['error' => 'сообщение коммита: 1..2000 символов'], 'validation');
+    }
+    $files = $body['files'] ?? null;
+    if (is_array($files) && $files !== []) {
+        foreach ($files as $f) {
+            if (!is_string($f) || $f === '' || str_starts_with($f, '/') || str_contains($f, '..')) {
+                respond(false, ['error' => 'некорректный путь файла'], 'validation');
+            }
+        }
+        $r = GitOps::run($slug, array_merge(['add', '--'], $files));
+    } else {
+        $r = GitOps::run($slug, ['add', '-A']);
+    }
+    if (!$r['ok']) {
+        finish($slug, 'commit', $r);
+    }
+    $st = GitOps::run($slug, ['diff', '--cached', '--name-only']);
+    $bad = array_values(array_filter(explode("\n", trim($st['stdout'])), static function (string $p): bool {
+        return preg_match('/(^|\/)\.env($|[^.])|\.pem$|\.key$|\.sqlite|\.log$|^vendor\/|^node_modules\/|^storage\//', $p) === 1;
+    }));
+    if ($bad !== []) {
+        GitOps::run($slug, ['reset', '-q']);
+        respond(false, ['error' => 'в индексе запрещённые пути: ' . implode(', ', $bad)], 'forbidden');
+    }
+    $authorArgs = [];
+    if (($body['use_gitid'] ?? '') === '1' && !empty($_SESSION['gitid_nickname'])) {
+        $authorArgs = ['-c', 'user.name=' . $_SESSION['gitid_nickname'], '-c', 'user.email=' . ($_SESSION['gitid_email'] ?? ($_SESSION['gitid_nickname'] . '@gitid.local'))];
+    } elseif (!empty($body['author_name']) && !empty($body['author_email'])) {
+        if (!filter_var((string)$body['author_email'], FILTER_VALIDATE_EMAIL)) {
+            respond(false, ['error' => 'некорректный email автора'], 'validation');
+        }
+        $authorArgs = ['-c', 'user.name=' . (string)$body['author_name'], '-c', 'user.email=' . (string)$body['author_email']];
+    }
+    $r = GitOps::run($slug, array_merge($authorArgs, ['commit', '-m', $msg]));
+    finish($slug, 'commit', $r, ['branch' => branchOf($slug), 'sha' => headOf($slug)]);
+}
+if ($action === 'notes_add') {
+    $sha = (string)($body['sha'] ?? '');
+    $msg = trim((string)($body['message'] ?? ''));
+    if (!shaOk($sha) || $msg === '' || mb_strlen($msg) > 2000) {
+        respond(false, ['error' => 'нужны sha (4..40 hex) и сообщение 1..2000'], 'validation');
+    }
+    finish($slug, 'notes_add', GitOps::run($slug, ['notes', 'add', '-f', '-m', $msg, $sha]), ['sha' => $sha]);
+}
+if ($action === 'branch_create') {
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя ветки'], 'validation');
+    }
+    finish($slug, 'branch_create', GitOps::run($slug, ['branch', $name]), ['branch' => $name]);
+}
+if ($action === 'branch_checkout') {
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя ветки'], 'validation');
+    }
+    finish($slug, 'branch_checkout', GitOps::run($slug, ['checkout', $name]), ['branch' => $name]);
+}
+if ($action === 'branch_delete') {
+    if (!confirmOk($body)) {
+        respond(false, ['error' => 'удаление ветки требует confirm=YES'], 'confirm');
+    }
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя ветки'], 'validation');
+    }
+    finish($slug, 'branch_delete', GitOps::run($slug, ['branch', '-d', $name]), ['branch' => $name]);
+}
+if ($action === 'branch_merge') {
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя ветки'], 'validation');
+    }
+    $args = ($body['no_ff'] ?? '') === '1'
+        ? ['merge', '--no-ff', '-m', 'merge: ' . $name, $name]
+        : ['merge', '--ff-only', $name];
+    finish($slug, 'branch_merge', GitOps::run($slug, $args), ['branch' => $name]);
+}
+if ($action === 'tag_create') {
+    $name = (string)($body['name'] ?? '');
+    $msg = trim((string)($body['message'] ?? ''));
+    if (!refNameOk($name) || $msg === '' || mb_strlen($msg) > 2000) {
+        respond(false, ['error' => 'нужны имя тега и сообщение аннотации'], 'validation');
+    }
+    finish($slug, 'tag_create', GitOps::run($slug, ['tag', '-a', $name, '-m', $msg]), ['sha' => headOf($slug)]);
+}
+if ($action === 'tag_delete') {
+    if (!confirmOk($body)) {
+        respond(false, ['error' => 'удаление тега требует confirm=YES'], 'confirm');
+    }
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя тега'], 'validation');
+    }
+    finish($slug, 'tag_delete', GitOps::run($slug, ['tag', '-d', $name]));
+}
+if ($action === 'composer_from_template') {
+    $tpl = (string)($body['template'] ?? '');
+    if (!in_array($tpl, ['library', 'project', 'minimal'], true)) {
+        respond(false, ['error' => 'шаблон: library|project|minimal'], 'validation');
+    }
+    $tplFile = GitOps::hubRoot() . '/config/templates/composer/' . $tpl . '.json';
+    if (!is_file($tplFile)) {
+        respond(false, ['error' => 'шаблон не найден'], 'template_missing');
+    }
+    $target = GitOps::repoPath($slug) . '/composer.json';
+    if (is_file($target) && !confirmOk($body)) {
+        respond(false, ['error' => 'composer.json уже существует; перезапись требует confirm=YES'], 'confirm');
+    }
+    $vendor = (string)($body['vendor'] ?? 'app');
+    $package = (string)($body['package'] ?? $slug);
+    $ns = (string)($body['namespace'] ?? 'App');
+    $desc = (string)($body['description'] ?? '');
+    if (!preg_match('/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/', $vendor) || !preg_match('/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/', $package)) {
+        respond(false, ['error' => 'vendor/package: строчные буквы, цифры, . _ -'], 'validation');
+    }
+    if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/', $ns)) {
+        respond(false, ['error' => 'namespace: App или App\\Sub'], 'validation');
+    }
+    if (mb_strlen($desc) > 500) {
+        respond(false, ['error' => 'description до 500 символов'], 'validation');
+    }
+    $json = (string)file_get_contents($tplFile);
+    $subs = [
+        '{{NAME}}' => $vendor . '/' . $package,
+        '{{DESCRIPTION}}' => substr(json_encode($desc, JSON_UNESCAPED_UNICODE), 1, -1),
+        '{{NAMESPACE}}' => str_replace('\\', '\\\\', $ns),
+    ];
+    $json = strtr($json, $subs);
+    $decoded = json_decode($json, true);
+    if (!is_array($decoded)) {
+        respond(false, ['error' => 'шаблон после подстановки не является валидным JSON'], 'template_invalid');
+    }
+    $tmp = tempnam(dirname($target), 'cmt');
+    if ($tmp === false || file_put_contents($tmp, $json, LOCK_EX) === false || !rename($tmp, $target)) {
+        respond(false, ['error' => 'не удалось атомарно записать composer.json'], 'write');
+    }
+    GitOps::appendLog($slug, ['action' => 'composer_from_template', 'result' => 'ok', 'template' => $tpl]);
+    respond(true, ['path' => 'composer.json', 'template' => $tpl, 'content' => $decoded]);
+}
+
+if ($action === 'identity') {
+    respond(true, ['gitid' => !empty($_SESSION['gitid_nickname']), 'nickname' => $_SESSION['gitid_nickname'] ?? null]);
+}
 if ($action === 'overview') {
     respond(true, GitOps::overview($slug));
 }
@@ -70,4 +256,47 @@ if ($action === 'reflog_list') {
     $limit = max(1, min(100, (int)($_GET['limit'] ?? 30)));
     respond(true, ['reflog' => GitOps::reflogList($slug, $limit)]);
 }
+if ($action === 'branch_list') {
+    $r = GitOps::run($slug, ['branch', '--format=%(refname:short)%09%(objectname:short)%09%(HEAD)']);
+    $rows = [];
+    foreach (array_filter(explode("\n", trim($r['stdout']))) as $line) {
+        $p = explode("\t", $line, 3);
+        $rows[] = ['name' => $p[0] ?? '', 'sha' => $p[1] ?? '', 'current' => trim($p[2] ?? '') === '*'];
+    }
+    respond(true, ['branches' => $rows]);
+}
+if ($action === 'tag_list') {
+    $r = GitOps::run($slug, ['tag', '--sort=-v:refname', '--format=%(refname:short)%09%(objectname:short)']);
+    $rows = [];
+    foreach (array_filter(explode("\n", trim($r['stdout']))) as $line) {
+        $p = explode("\t", $line, 2);
+        $rows[] = ['name' => $p[0] ?? '', 'sha' => $p[1] ?? ''];
+    }
+    respond(true, ['tags' => $rows]);
+}
+if ($action === 'notes_show') {
+    $sha = (string)($_GET['sha'] ?? '');
+    if (!shaOk($sha)) {
+        respond(false, ['error' => 'нужен sha (4..40 hex)'], 'validation');
+    }
+    $r = GitOps::run($slug, ['notes', 'show', $sha]);
+    respond(true, ['sha' => $sha, 'note' => $r['ok'] ? $r['stdout'] : '']);
+}
+if ($action === 'composer_templates') {
+    $dir = GitOps::hubRoot() . '/config/templates/composer';
+    $names = [];
+    foreach (glob($dir . '/*.json') ?: [] as $f) {
+        $names[] = basename($f, '.json');
+    }
+    respond(true, ['templates' => $names]);
+}
+if ($action === 'status_files') {
+    $r = GitOps::run($slug, ['status', '--porcelain']);
+    $rows = [];
+    foreach (array_filter(explode("\n", trim($r['stdout']))) as $line) {
+        $rows[] = ['status' => substr($line, 0, 2), 'path' => substr($line, 3)];
+    }
+    respond(true, ['files' => $rows]);
+}
+
 respond(false, ['error' => 'недостижимо'], 'internal');

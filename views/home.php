@@ -107,14 +107,65 @@ if ($project === null): ?>
     </div>
   </section>
   <section class="pg-tab" id="pg-tab-sync" role="tabpanel" hidden></section>
-  <section class="pg-tab" id="pg-tab-commit" role="tabpanel" hidden><p class="pg-soon">Коммит, add и notes — этап B.</p></section>
-  <section class="pg-tab" id="pg-tab-branches" role="tabpanel" hidden><p class="pg-soon">Ветки — этап B.</p></section>
-  <section class="pg-tab" id="pg-tab-tags" role="tabpanel" hidden><p class="pg-soon">Теги и релизы — этап B.</p></section>
+  <section class="pg-tab" id="pg-tab-commit" role="tabpanel" hidden>
+    <div class="pg-form">
+      <label class="info-label" for="pg-commit-msg">Сообщение коммита</label>
+      <textarea id="pg-commit-msg" rows="3" maxlength="2000"></textarea>
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-commit-all" checked> все изменённые файлы</label>
+      <div id="pg-commit-files"></div>
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-commit-gitid" disabled> nickname из GitID (нет сессии)</label>
+      <input type="text" id="pg-commit-name" maxlength="100" placeholder="Имя автора (пусто = gitconfig)">
+      <input type="text" id="pg-commit-email" maxlength="200" placeholder="Email автора (пусто = gitconfig)">
+      <button type="button" class="btn btn--primary" id="pg-commit-do">Закоммитить</button>
+      <pre class="hub-log" id="pg-commit-log" hidden></pre>
+      <h3 class="action-group-title">Git notes</h3>
+      <input type="text" id="pg-note-sha" maxlength="40" placeholder="sha коммита">
+      <textarea id="pg-note-msg" rows="2" maxlength="2000" placeholder="Текст notes"></textarea>
+      <button type="button" class="btn" id="pg-note-add">Добавить notes</button>
+      <button type="button" class="btn" id="pg-note-show">Показать notes</button>
+      <pre class="hub-log" id="pg-note-out" hidden></pre>
+    </div>
+  </section>
+  <section class="pg-tab" id="pg-tab-branches" role="tabpanel" hidden>
+    <div class="pg-form">
+      <div id="pg-branch-list"></div>
+      <input type="text" id="pg-branch-name" maxlength="100" placeholder="Имя новой ветки">
+      <button type="button" class="btn" id="pg-branch-create">Создать ветку</button>
+      <button type="button" class="btn" id="pg-branch-refresh">Обновить список</button>
+      <pre class="hub-log" id="pg-branch-log" hidden></pre>
+    </div>
+  </section>
+  <section class="pg-tab" id="pg-tab-tags" role="tabpanel" hidden>
+    <div class="pg-form">
+      <div id="pg-tag-list"></div>
+      <input type="text" id="pg-tag-name" maxlength="100" placeholder="Имя тега (1.2.3)">
+      <input type="text" id="pg-tag-msg" maxlength="2000" placeholder="Сообщение аннотации">
+      <button type="button" class="btn" id="pg-tag-create">Создать аннотированный тег</button>
+      <button type="button" class="btn" id="pg-tag-refresh">Обновить список</button>
+      <pre class="hub-log" id="pg-tag-log" hidden></pre>
+    </div>
+  </section>
   <section class="pg-tab" id="pg-tab-history" role="tabpanel" hidden></section>
   <section class="pg-tab" id="pg-tab-rollback" role="tabpanel" hidden><p class="pg-soon">Reset/revert/cherry-pick/stash — этап D.</p></section>
   <section class="pg-tab" id="pg-tab-undo" role="tabpanel" hidden><div class="pg-dyn" id="pg-reflog">Загрузка…</div></section>
   <section class="pg-tab" id="pg-tab-files" role="tabpanel" hidden></section>
-  <section class="pg-tab" id="pg-tab-meta" role="tabpanel" hidden></section>
+  <section class="pg-tab" id="pg-tab-meta" role="tabpanel" hidden>
+    <div class="pg-form">
+      <h3 class="action-group-title">composer.json из шаблона</h3>
+      <select id="pg-cmt-tpl">
+        <option value="library">library</option>
+        <option value="project">project</option>
+        <option value="minimal">minimal</option>
+      </select>
+      <input type="text" id="pg-cmt-vendor" maxlength="60" placeholder="vendor (по умолчанию app)">
+      <input type="text" id="pg-cmt-package" maxlength="60" placeholder="package (пусто = slug)">
+      <input type="text" id="pg-cmt-ns" maxlength="100" placeholder="Namespace (App)">
+      <input type="text" id="pg-cmt-desc" maxlength="500" placeholder="Описание">
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-cmt-overwrite"> перезаписать существующий composer.json</label>
+      <button type="button" class="btn btn--primary" id="pg-cmt-create">Создать composer.json</button>
+      <pre class="hub-log" id="pg-cmt-out" hidden></pre>
+    </div>
+  </section>
   <section class="pg-tab" id="pg-tab-danger" role="tabpanel" hidden></section>
 
   <section class="project-info">

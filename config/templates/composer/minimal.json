@@ -1,0 +1,9 @@
+{
+    "name": "{{NAME}}",
+    "description": "{{DESCRIPTION}}",
+    "type": "project",
+    "license": "Apache-2.0",
+    "require": {
+        "php": ">=8.3"
+    }
+}

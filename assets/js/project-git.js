@@ -115,3 +115,135 @@ if (nav) {
   $('pg-ops-errors')?.addEventListener('change', () => loadOps(nav.dataset.slug || ''));
   show('overview');
 }
+
+// --- issue #15, этап B: коммит, notes, ветки, теги, composer-шаблоны ---
+async function gjPost(action, body) {
+  if (!csrf) {
+    const r = await fetch(`${BASE}/api/project_git.php?action=csrf`).then((x) => x.json());
+    csrf = r?.data?.csrf || '';
+  }
+  return fetch(`${BASE}/api/project_git.php`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+    body: JSON.stringify({ action, csrf, ...body }),
+  }).then((x) => x.json());
+}
+const slugOf = () => $('pg-tabs')?.dataset.slug || '';
+const askYes = (msg) => window.prompt(msg + '\nВведите YES для подтверждения:') === 'YES';
+function logTo(id, r) {
+  const el = $(id);
+  if (!el) { return; }
+  el.hidden = false;
+  el.textContent = r.ok ? '✓ ' + JSON.stringify(r.data ?? {}, null, 1) : '✗ ' + (r.error || 'ошибка');
+}
+async function loadCommitFiles() {
+  const box = $('pg-commit-files');
+  if (!box) { return; }
+  const r = await gj('status_files', `&slug=${encodeURIComponent(slugOf())}`);
+  if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
+  box.innerHTML = r.data.files.length
+    ? r.data.files.map((f) => '<label class="pg-ops-filter"><input type="checkbox" class="pg-file" value="' + esc(f.path) + '" checked> ' + esc(f.status) + ' ' + esc(f.path) + '</label>').join('')
+    : '<p class="pg-soon">Нет незакоммиченных изменений.</p>';
+}
+async function loadBranches() {
+  const box = $('pg-branch-list');
+  if (!box) { return; }
+  const r = await gj('branch_list', `&slug=${encodeURIComponent(slugOf())}`);
+  if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
+  box.innerHTML = '<table><thead><tr><th>Ветка</th><th>HEAD</th><th>Действия</th></tr></thead><tbody>'
+    + r.data.branches.map((b) => '<tr><td>' + esc(b.name) + (b.current ? ' <strong>(текущая)</strong>' : '') + '</td><td><code>' + esc(b.sha) + '</code></td><td>'
+      + (b.current ? '' : '<button type="button" class="btn" data-br="checkout" data-name="' + esc(b.name) + '">Переключить</button> <button type="button" class="btn" data-br="merge" data-name="' + esc(b.name) + '">Слить ff</button> <button type="button" class="btn btn--danger" data-br="delete" data-name="' + esc(b.name) + '">Удалить</button>')
+      + '</td></tr>').join('') + '</tbody></table>';
+}
+async function loadTags() {
+  const box = $('pg-tag-list');
+  if (!box) { return; }
+  const r = await gj('tag_list', `&slug=${encodeURIComponent(slugOf())}`);
+  if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
+  box.innerHTML = r.data.tags.length
+    ? '<table><thead><tr><th>Тег</th><th>HEAD</th><th></th></tr></thead><tbody>'
+      + r.data.tags.map((t) => '<tr><td>' + esc(t.name) + '</td><td><code>' + esc(t.sha) + '</code></td><td><button type="button" class="btn btn--danger" data-tg="delete" data-name="' + esc(t.name) + '">Удалить</button></td></tr>').join('') + '</tbody></table>'
+    : '<p class="pg-soon">Тегов нет.</p>';
+}
+$('pg-commit-do')?.addEventListener('click', async () => {
+  const msg = ($('pg-commit-msg')?.value || '').trim();
+  if (!msg) { logTo('pg-commit-log', { ok: false, error: 'пустое сообщение коммита' }); return; }
+  const body = { slug: slugOf(), message: msg };
+  if (!$('pg-commit-all')?.checked) {
+    body.files = [...document.querySelectorAll('.pg-file:checked')].map((c) => c.value);
+    if (!body.files.length) { logTo('pg-commit-log', { ok: false, error: 'не выбраны файлы' }); return; }
+  }
+  const nm = ($('pg-commit-name')?.value || '').trim();
+  const em = ($('pg-commit-email')?.value || '').trim();
+  if (nm && em) { body.author_name = nm; body.author_email = em; }
+  if ($('pg-commit-gitid')?.checked) { body.use_gitid = '1'; }
+  logTo('pg-commit-log', await gjPost('commit', body));
+  loaded.overview = false;
+  loadCommitFiles();
+});
+$('pg-note-add')?.addEventListener('click', async () => {
+  logTo('pg-note-out', await gjPost('notes_add', { slug: slugOf(), sha: ($('pg-note-sha')?.value || '').trim(), message: ($('pg-note-msg')?.value || '').trim() }));
+});
+$('pg-note-show')?.addEventListener('click', async () => {
+  const r = await gj('notes_show', `&slug=${encodeURIComponent(slugOf())}&sha=${encodeURIComponent(($('pg-note-sha')?.value || '').trim())}`);
+  logTo('pg-note-out', r);
+});
+$('pg-branch-create')?.addEventListener('click', async () => {
+  logTo('pg-branch-log', await gjPost('branch_create', { slug: slugOf(), name: ($('pg-branch-name')?.value || '').trim() }));
+  loadBranches();
+});
+$('pg-branch-refresh')?.addEventListener('click', loadBranches);
+$('pg-branch-list')?.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-br]');
+  if (!btn) { return; }
+  const name = btn.dataset.name;
+  const act = btn.dataset.br;
+  if (act === 'delete' && !askYes('Удалить ветку ' + name + '?')) { return; }
+  const action = act === 'checkout' ? 'branch_checkout' : act === 'merge' ? 'branch_merge' : 'branch_delete';
+  const body = { slug: slugOf(), name };
+  if (act === 'delete') { body.confirm = 'YES'; }
+  logTo('pg-branch-log', await gjPost(action, body));
+  loadBranches();
+});
+$('pg-tag-create')?.addEventListener('click', async () => {
+  logTo('pg-tag-log', await gjPost('tag_create', { slug: slugOf(), name: ($('pg-tag-name')?.value || '').trim(), message: ($('pg-tag-msg')?.value || '').trim() }));
+  loadTags();
+});
+$('pg-tag-refresh')?.addEventListener('click', loadTags);
+$('pg-tag-list')?.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-tg]');
+  if (!btn) { return; }
+  if (!askYes('Удалить тег ' + btn.dataset.name + '?')) { return; }
+  logTo('pg-tag-log', await gjPost('tag_delete', { slug: slugOf(), name: btn.dataset.name, confirm: 'YES' }));
+  loadTags();
+});
+$('pg-cmt-create')?.addEventListener('click', async () => {
+  const body = {
+    slug: slugOf(),
+    template: $('pg-cmt-tpl')?.value || 'library',
+    vendor: ($('pg-cmt-vendor')?.value || '').trim() || undefined,
+    package: ($('pg-cmt-package')?.value || '').trim() || undefined,
+    namespace: ($('pg-cmt-ns')?.value || '').trim() || undefined,
+    description: ($('pg-cmt-desc')?.value || '').trim(),
+  };
+  if ($('pg-cmt-overwrite')?.checked) {
+    if (!askYes('Перезаписать существующий composer.json?')) { return; }
+    body.confirm = 'YES';
+  }
+  logTo('pg-cmt-out', await gjPost('composer_from_template', body));
+});
+(async () => {
+  const r = await gj('identity');
+  const cb = $('pg-commit-gitid');
+  if (cb && r.ok && r.data.gitid) {
+    cb.disabled = false;
+    cb.parentElement.textContent = '';
+    cb.parentElement.append(cb, ' nickname из GitID: ' + r.data.nickname);
+  }
+})();
+$('pg-tabs')?.addEventListener('click', (ev) => {
+  const t = ev.target.closest('.pg-tab-btn')?.dataset.pgTab;
+  if (t === 'commit') { loadCommitFiles(); }
+  if (t === 'branches') { loadBranches(); }
+  if (t === 'tags') { loadTags(); }
+});
