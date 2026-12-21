@@ -176,16 +176,42 @@ $('pg-commit-do')?.addEventListener('click', async () => {
   const em = ($('pg-commit-email')?.value || '').trim();
   if (nm && em) { body.author_name = nm; body.author_email = em; }
   if ($('pg-commit-gitid')?.checked) { body.use_gitid = '1'; }
-  logTo('pg-commit-log', await gjPost('commit', body));
+  const r = await gjPost('commit', body);
+  logTo('pg-commit-log', r);
   loaded.overview = false;
   loadCommitFiles();
+  if (r.ok && $('pg-commit-publish')?.checked) {
+    await publishAllToLog('pg-commit-log');
+  }
 });
+async function publishAllToLog(logId) {
+  const el = $(logId);
+  const note = (t) => { if (el) { el.hidden = false; el.textContent += '\n' + t; } };
+  note('→ публикация на все remote (фон)…');
+  const s = await fetch(`${BASE}/api/sync_async.php`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug: slugOf(), mode: 'all' }),
+  }).then((x) => x.json());
+  if (!s.ok) { note('✗ ' + (s.error || 'ошибка запуска job')); return; }
+  for (let i = 0; i < 120; i++) {
+    await new Promise((res) => setTimeout(res, 1500));
+    const st = await gj('sync_job_status', `&slug=${encodeURIComponent(slugOf())}`);
+    if (!st.ok) { note('✗ ' + st.error); return; }
+    if (st.data.status === 'completed') { note('✓ опубликовано на все remote'); return; }
+    if (st.data.status === 'failed') { note('✗ публикация с ошибками — подробности во вкладке Синхронизация'); return; }
+  }
+  note('⚠ публикация затянулась — проверьте вкладку Синхронизация');
+}
 $('pg-note-add')?.addEventListener('click', async () => {
   logTo('pg-note-out', await gjPost('notes_add', { slug: slugOf(), sha: ($('pg-note-sha')?.value || '').trim(), message: ($('pg-note-msg')?.value || '').trim() }));
 });
 $('pg-note-show')?.addEventListener('click', async () => {
   const r = await gj('notes_show', `&slug=${encodeURIComponent(slugOf())}&sha=${encodeURIComponent(($('pg-note-sha')?.value || '').trim())}`);
   logTo('pg-note-out', r);
+});
+$('pg-note-push')?.addEventListener('click', async () => {
+  logTo('pg-note-out', await gjPost('notes_push', { slug: slugOf() }));
 });
 $('pg-branch-create')?.addEventListener('click', async () => {
   logTo('pg-branch-log', await gjPost('branch_create', { slug: slugOf(), name: ($('pg-branch-name')?.value || '').trim() }));

@@ -44,7 +44,7 @@ if ($method === 'POST') {
 }
 
 $readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity', 'remote_list', 'sync_job_status', 'log_commits', 'diff_commits', 'diff_worktree', 'stash_list'];
-$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove', 'reset_soft', 'reset_mixed', 'reset_hard', 'revert_commit', 'cherry_pick', 'stash_save', 'stash_apply', 'stash_drop', 'reflog_reset', 'tag_push'];
+$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove', 'reset_soft', 'reset_mixed', 'reset_hard', 'revert_commit', 'cherry_pick', 'stash_save', 'stash_apply', 'stash_drop', 'reflog_reset', 'tag_push', 'notes_push'];
 if (!in_array($action, $readActions, true) && !in_array($action, $writeActions, true)) {
     respond(false, ['error' => 'неизвестное действие: ' . $action], 'unknown_action');
 }
@@ -482,6 +482,26 @@ if ($action === 'tag_push') {
         'stderr' => $okAll ? '' : mb_substr((string)json_encode(array_values(array_filter($results, static fn(array $x): bool => !$x['ok'])), JSON_UNESCAPED_UNICODE), 0, 500),
     ]);
     respond($okAll, $okAll ? ['results' => $results] : ['error' => 'публикация тега завершилась с ошибками', 'results' => $results], $okAll ? '' : 'git_error');
+}
+
+if ($action === 'notes_push') {
+    $rl = GitOps::run($slug, ['remote']);
+    $remotes = array_values(array_filter(explode("\n", trim($rl['stdout']))));
+    if ($remotes === []) {
+        respond(false, ['error' => 'нет remote для публикации'], 'validation');
+    }
+    $results = [];
+    $okAll = true;
+    foreach ($remotes as $rm) {
+        $rm = (string)$rm;
+        $r = GitOps::run($slug, ['push', $rm, 'refs/notes/*:refs/notes/*'], 60);
+        $results[] = ['remote' => $rm, 'ok' => $r['ok'], 'stderr' => $r['ok'] ? '' : mb_substr($r['stderr'], 0, 300)];
+        if (!$r['ok']) {
+            $okAll = false;
+        }
+    }
+    GitOps::appendLog($slug, ['action' => 'notes_push', 'result' => $okAll ? 'ok' : 'error', 'stderr' => '']);
+    respond($okAll, $okAll ? ['results' => $results] : ['error' => 'публикация notes завершилась с ошибками', 'results' => $results], $okAll ? '' : 'git_error');
 }
 
 if ($action === 'overview') {

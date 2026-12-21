@@ -124,6 +124,7 @@ if ($project === null): ?>
       <label class="info-label" for="pg-commit-msg">Сообщение коммита</label>
       <textarea id="pg-commit-msg" rows="3" maxlength="2000"></textarea>
       <label class="pg-ops-filter"><input type="checkbox" id="pg-commit-all" checked> все изменённые файлы</label>
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-commit-publish" checked> сразу опубликовать на все remote</label>
       <div id="pg-commit-files"></div>
       <label class="pg-ops-filter"><input type="checkbox" id="pg-commit-gitid" disabled> nickname из GitID (нет сессии)</label>
       <input type="text" id="pg-commit-name" maxlength="100" placeholder="Имя автора (пусто = gitconfig)">
@@ -135,6 +136,7 @@ if ($project === null): ?>
       <textarea id="pg-note-msg" rows="2" maxlength="2000" placeholder="Текст notes"></textarea>
       <button type="button" class="btn" id="pg-note-add" title="git notes add -f на SHA коммита">Добавить notes</button>
       <button type="button" class="btn" id="pg-note-show" title="git notes show для SHA">Показать notes</button>
+      <button type="button" class="btn" id="pg-note-push" title="git push refs/notes/* на все remote">Опубликовать notes</button>
       <pre class="hub-log" id="pg-note-out" hidden></pre>
     </div>
   </section>
