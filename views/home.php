@@ -181,7 +181,7 @@ if ($project === null): ?>
       <h3 class="action-group-title">Stash</h3>
       <div id="pg-stash-list"></div>
       <input type="text" id="pg-stash-msg" maxlength="500" placeholder="Сообщение stash">
-      <button type="button" class="btn" id="pg-stash-save" title="git stash push -m &lt;сообщение&gt;">Сохранить (stash push)</button>
+      <button type="button" class="btn" id="pg-stash-save" title="git stash push -m &lt;сообщение&gt;">Сохранить в stash</button>
       <pre class="hub-log" id="pg-stash-log" hidden></pre>
     </div>
   </section>
@@ -293,7 +293,7 @@ if ($project === null): ?>
       <div class="action-buttons">
         <button type="button" class="btn btn--danger" id="delete-local">🗑 Удалить локально</button>
       </div>
-      <p class="action-hint">Удаление с хостов выполняется в Web-UI самого хоста. Локальное удаление необратимо.</p>
+      <p class="action-hint">Удаление репозитория с хоста выполняется только в Web-UI хоста. Локальное удаление необратимо.</p>
     </div>
   </section>
 <?php endif; ?>

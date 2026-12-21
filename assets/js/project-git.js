@@ -6,12 +6,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const HINTS = {
   overview: 'Состояние репозитория: ветка, HEAD, незакоммиченные изменения, последние коммиты и операции.',
   sync: 'Сравнение с серверами и публикация. «Проверить сервер» обновляет таблицу статусов.',
-  commit: 'Коммит с сообщением и git notes появятся в этапе B.',
-  branches: 'Создание, переключение, удаление и слияние веток появятся в этапе B.',
-  tags: 'Аннотированные теги и связь с версией composer.json появятся в этапе B.',
-  history: 'Лог коммитов проекта. Diff между коммитами появится в этапе C.',
-  rollback: 'Reset/revert/cherry-pick/stash с подтверждениями появятся в этапе D.',
-  undo: 'Reflog HEAD: список точек отката. Сам откат появится в этапе D.',
+  commit: 'Сообщение, выбор файлов (add), автор коммита и git notes. Секреты (.env, *.pem, sqlite, логи) в коммит не попадают.',
+  branches: 'Список веток, создание, переключение, слияние fast-forward и удаление с подтверждением YES.',
+  tags: 'Аннотированные теги: создание с сообщением, публикация на все remote, удаление с подтверждением YES.',
+  history: 'Лог коммитов, diff между двумя коммитами и diff незакоммиченных изменений рабочего дерева.',
+  rollback: 'reset --soft/--mixed/--hard, revert и cherry-pick по SHA; stash: сохранить, применить, удалить. Hard и drop требуют YES.',
+  undo: 'Reflog HEAD: точки отката. Кнопка «Откатиться сюда» выполняет reset --hard на запись reflog (требует YES).',
   files: 'Файловый менеджер, экспорт zip и вход в проект.',
   meta: 'Описание и мета-данные composer.json/package.json.',
   danger: 'Необратимые операции. Каждая требует подтверждения.',
@@ -151,7 +151,7 @@ async function loadBranches() {
   if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
   box.innerHTML = '<table><thead><tr><th>Ветка</th><th>HEAD</th><th>Действия</th></tr></thead><tbody>'
     + r.data.branches.map((b) => '<tr><td>' + esc(b.name) + (b.current ? ' <strong>(текущая)</strong>' : '') + '</td><td><code>' + esc(b.sha) + '</code></td><td>'
-      + (b.current ? '' : '<button type="button" class="btn" data-br="checkout" data-name="' + esc(b.name) + '" title="git checkout: переключиться на ветку">Переключить</button> <button type="button" class="btn" data-br="merge" data-name="' + esc(b.name) + '" title="git merge --ff-only: слить ветку в текущую">Слить ff</button> <button type="button" class="btn btn--danger" data-br="delete" data-name="' + esc(b.name) + '" title="git branch -d: удалить ветку (требует YES)">Удалить</button>')
+      + (b.current ? '' : '<button type="button" class="btn" data-br="checkout" data-name="' + esc(b.name) + '" title="git checkout: переключиться на ветку">Переключить</button> <button type="button" class="btn" data-br="merge" data-name="' + esc(b.name) + '" title="git merge --ff-only: слить ветку в текущую">Слить (fast-forward)</button> <button type="button" class="btn btn--danger" data-br="delete" data-name="' + esc(b.name) + '" title="git branch -d: удалить ветку (требует YES)">Удалить</button>')
       + '</td></tr>').join('') + '</tbody></table>';
 }
 async function loadTags() {
