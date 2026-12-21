@@ -158,8 +158,33 @@ if ($project === null): ?>
       <pre class="hub-log" id="pg-tag-log" hidden></pre>
     </div>
   </section>
-  <section class="pg-tab" id="pg-tab-history" role="tabpanel" hidden></section>
-  <section class="pg-tab" id="pg-tab-rollback" role="tabpanel" hidden><p class="pg-soon">Reset/revert/cherry-pick/stash — этап D.</p></section>
+  <section class="pg-tab" id="pg-tab-history" role="tabpanel" hidden>
+    <div class="pg-form" id="pg-history-extra">
+      <h3 class="action-group-title">Diff между коммитами</h3>
+      <input type="text" id="pg-diff-from" maxlength="40" placeholder="SHA from">
+      <input type="text" id="pg-diff-to" maxlength="40" placeholder="SHA to">
+      <button type="button" class="btn" id="pg-diff-show">Показать diff</button>
+      <button type="button" class="btn" id="pg-diff-wt">Diff рабочего дерева</button>
+      <pre class="hub-log" id="pg-diff-out" hidden></pre>
+    </div>
+  </section>
+  <section class="pg-tab" id="pg-tab-rollback" role="tabpanel" hidden>
+    <div class="pg-form">
+      <h3 class="action-group-title">Откат на коммит</h3>
+      <input type="text" id="pg-rb-sha" maxlength="40" placeholder="SHA коммита">
+      <button type="button" class="btn" id="pg-rb-soft">reset --soft</button>
+      <button type="button" class="btn" id="pg-rb-mixed">reset --mixed</button>
+      <button type="button" class="btn btn--danger" id="pg-rb-hard">reset --hard</button>
+      <button type="button" class="btn" id="pg-rb-revert">revert (новый коммит)</button>
+      <button type="button" class="btn" id="pg-rb-cherry">cherry-pick</button>
+      <pre class="hub-log" id="pg-rb-log" hidden></pre>
+      <h3 class="action-group-title">Stash</h3>
+      <div id="pg-stash-list"></div>
+      <input type="text" id="pg-stash-msg" maxlength="500" placeholder="Сообщение stash">
+      <button type="button" class="btn" id="pg-stash-save">Сохранить (stash push)</button>
+      <pre class="hub-log" id="pg-stash-log" hidden></pre>
+    </div>
+  </section>
   <section class="pg-tab" id="pg-tab-undo" role="tabpanel" hidden><div class="pg-dyn" id="pg-reflog">Загрузка…</div></section>
   <section class="pg-tab" id="pg-tab-files" role="tabpanel" hidden></section>
   <section class="pg-tab" id="pg-tab-meta" role="tabpanel" hidden>

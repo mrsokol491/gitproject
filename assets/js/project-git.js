@@ -99,9 +99,8 @@ async function loadReflog(slug) {
   if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
   const rows = r.data.reflog;
   if (!rows.length) { box.innerHTML = '<p class="pg-soon">Reflog пуст.</p>'; return; }
-  box.innerHTML = '<p class="pg-soon">Откат на выбранную запись появится в этапе D.</p>'
-    + '<table><thead><tr><th>SHA</th><th>Запись</th><th>Действие</th></tr></thead><tbody>'
-    + rows.map((x) => '<tr><td><code>' + esc(x.sha) + '</code></td><td>' + esc(x.entry) + '</td><td>' + esc(x.subject) + '</td></tr>').join('')
+  box.innerHTML = '<table><thead><tr><th>SHA</th><th>Запись</th><th>Действие</th><th></th></tr></thead><tbody>'
+    + rows.map((x) => '<tr><td><code>' + esc(x.sha) + '</code></td><td>' + esc(x.entry) + '</td><td>' + esc(x.subject) + '</td><td><button type="button" class="btn btn--danger" data-rl="reset" data-entry="' + esc(x.entry) + '">Откатиться сюда</button></td></tr>').join('')
     + '</tbody></table>';
 }
 
@@ -342,3 +341,62 @@ $('pg-tabs')?.addEventListener('click', (ev) => {
 });
 const extra = $('pg-sync-extra');
 if (extra) { $('pg-tab-sync')?.appendChild(extra); }
+
+// --- issue #15, этап D: откат, stash, diff, undo-reflog ---
+async function loadStashes() {
+  const box = $('pg-stash-list');
+  if (!box) { return; }
+  const r = await gj('stash_list', `&slug=${encodeURIComponent(slugOf())}`);
+  if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
+  box.innerHTML = r.data.stashes.length
+    ? '<table><thead><tr><th>Ref</th><th>Дата</th><th>Описание</th><th></th></tr></thead><tbody>'
+      + r.data.stashes.map((s) => '<tr><td><code>' + esc(s.ref) + '</code></td><td>' + esc(s.date) + '</td><td>' + esc(s.subject) + '</td><td>'
+        + '<button type="button" class="btn" data-st="apply" data-ref="' + esc(s.ref) + '">Применить</button> '
+        + '<button type="button" class="btn btn--danger" data-st="drop" data-ref="' + esc(s.ref) + '">Удалить</button></td></tr>').join('')
+      + '</tbody></table>'
+    : '<p class="pg-soon">Stash пуст.</p>';
+}
+const rbSha = () => ($('pg-rb-sha')?.value || '').trim();
+$('pg-rb-soft')?.addEventListener('click', async () => logTo('pg-rb-log', await gjPost('reset_soft', { slug: slugOf(), sha: rbSha() })));
+$('pg-rb-mixed')?.addEventListener('click', async () => logTo('pg-rb-log', await gjPost('reset_mixed', { slug: slugOf(), sha: rbSha() })));
+$('pg-rb-hard')?.addEventListener('click', async () => {
+  if (!askYes('reset --hard уничтожит незакоммиченные изменения!')) { return; }
+  logTo('pg-rb-log', await gjPost('reset_hard', { slug: slugOf(), sha: rbSha(), confirm: 'YES' }));
+  loaded.overview = false;
+});
+$('pg-rb-revert')?.addEventListener('click', async () => logTo('pg-rb-log', await gjPost('revert_commit', { slug: slugOf(), sha: rbSha() })));
+$('pg-rb-cherry')?.addEventListener('click', async () => logTo('pg-rb-log', await gjPost('cherry_pick', { slug: slugOf(), sha: rbSha() })));
+$('pg-stash-save')?.addEventListener('click', async () => {
+  logTo('pg-stash-log', await gjPost('stash_save', { slug: slugOf(), message: ($('pg-stash-msg')?.value || '').trim() || 'WIP' }));
+  loadStashes();
+});
+$('pg-stash-list')?.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-st]');
+  if (!btn) { return; }
+  if (btn.dataset.st === 'drop' && !askYes('Удалить ' + btn.dataset.ref + '?')) { return; }
+  const action = btn.dataset.st === 'apply' ? 'stash_apply' : 'stash_drop';
+  const body = { slug: slugOf(), ref: btn.dataset.ref };
+  if (action === 'stash_drop') { body.confirm = 'YES'; }
+  logTo('pg-stash-log', await gjPost(action, body));
+  loadStashes();
+});
+$('pg-diff-show')?.addEventListener('click', async () => {
+  const f = ($('pg-diff-from')?.value || '').trim();
+  const t = ($('pg-diff-to')?.value || '').trim();
+  const r = await gj('diff_commits', `&slug=${encodeURIComponent(slugOf())}&from=${encodeURIComponent(f)}&to=${encodeURIComponent(t)}`);
+  logTo('pg-diff-out', r);
+});
+$('pg-diff-wt')?.addEventListener('click', async () => {
+  logTo('pg-diff-out', await gj('diff_worktree', `&slug=${encodeURIComponent(slugOf())}`));
+});
+$('pg-reflog')?.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-rl]');
+  if (!btn) { return; }
+  if (!askYes('Откатиться на ' + btn.dataset.entry + ' (reset --hard)?')) { return; }
+  logTo('pg-reflog', await gjPost('reflog_reset', { slug: slugOf(), entry: btn.dataset.entry, confirm: 'YES' }));
+  loaded.overview = false;
+  loaded.undo = false;
+});
+$('pg-tabs')?.addEventListener('click', (ev) => {
+  if (ev.target.closest('.pg-tab-btn')?.dataset.pgTab === 'rollback') { loadStashes(); }
+});

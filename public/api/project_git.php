@@ -43,7 +43,7 @@ if ($method === 'POST') {
     }
 }
 
-$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity', 'remote_list', 'sync_job_status'];
+$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity', 'remote_list', 'sync_job_status', 'log_commits', 'diff_commits', 'diff_worktree', 'stash_list'];
 $writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove', 'reset_soft', 'reset_mixed', 'reset_hard', 'revert_commit', 'cherry_pick', 'stash_save', 'stash_apply', 'stash_drop', 'reflog_reset', 'tag_push'];
 if (!in_array($action, $readActions, true) && !in_array($action, $writeActions, true)) {
     respond(false, ['error' => 'неизвестное действие: ' . $action], 'unknown_action');
