@@ -56,7 +56,7 @@ if ($action === '') {
     err('Не указано action', 'NO_ACTION', 400);
 }
 
-$confirmRequired = ['push_remote', 'multi_push', 'tag_delete'];
+$confirmRequired = ['push_remote', 'multi_push', 'tag_delete', 'remote_remove', 'notes_remove'];
 if (in_array($action, $confirmRequired, true) && ($_POST['confirm'] ?? '') !== 'YES') {
     err('Требуется подтверждение: confirm=YES', 'CONFIRM_REQUIRED', 400);
 }
@@ -158,5 +158,116 @@ if ($action === 'tag_delete') {
     logAction('tag_delete', $rc === 0 ? 'ok' : 'error', ['tag' => $name, 'stderr' => $rc === 0 ? '' : substr($log, 0, 500)]);
     if ($rc !== 0) err('Не удалось удалить тег: ' . substr($log, 0, 200), 'TAG_DELETE_FAILED', 500);
     out(['tag' => $name]);
+}
+// ---------- remote_add ----------
+if ($action === 'remote_add') {
+    if ($method !== 'POST') err('Method Not Allowed', 'METHOD', 405);
+    $name = trim((string) ($_POST['name'] ?? ''));
+    $url  = trim((string) ($_POST['url'] ?? ''));
+    if ($name === '') err('Не указано имя remote', 'NO_NAME', 400);
+    if (preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/', $name) !== 1) {
+        err('Некорректное имя remote: латиница, цифры, _ -, до 32; начинается с буквы', 'BAD_NAME', 400);
+    }
+    if ($url === '') err('Не указан URL', 'NO_URL', 400);
+    if (strlen($url) > 500) err('URL слишком длинный (макс. 500)', 'URL_TOO_LONG', 400);
+    if (preg_match('/\s/', $url) === 1) err('URL содержит пробелы/переводы строк', 'BAD_URL', 400);
+    if (preg_match('~^(https?://|git@|ssh://)~i', $url) !== 1) {
+        err('URL должен начинаться с http://, https://, git@ или ssh://', 'BAD_URL', 400);
+    }
+    if (remoteExists($hubRoot, $name)) err('Remote уже существует: ' . $name, 'REMOTE_EXISTS', 409);
+    [$rc, $log] = gitCmd($hubRoot, ['remote', 'add', $name, $url], 5);
+    logAction('remote_add', $rc === 0 ? 'ok' : 'error', ['remote' => $name, 'url' => $url, 'stderr' => $rc === 0 ? '' : substr($log, 0, 500)]);
+    if ($rc !== 0) err('Не удалось добавить remote: ' . substr($log, 0, 200), 'REMOTE_ADD_FAILED', 500);
+    out(['name' => $name, 'url' => $url]);
+}
+
+// ---------- remote_remove ----------
+if ($action === 'remote_remove') {
+    if ($method !== 'POST') err('Method Not Allowed', 'METHOD', 405);
+    $name = trim((string) ($_POST['name'] ?? ''));
+    if ($name === '') err('Не указано имя remote', 'NO_NAME', 400);
+    if (preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/', $name) !== 1) err('Некорректное имя', 'BAD_NAME', 400);
+    if (!remoteExists($hubRoot, $name)) err('Remote не найден: ' . $name, 'REMOTE_NOT_FOUND', 404);
+    [$rc, $log] = gitCmd($hubRoot, ['remote', 'remove', $name], 5);
+    logAction('remote_remove', $rc === 0 ? 'ok' : 'error', ['remote' => $name, 'stderr' => $rc === 0 ? '' : substr($log, 0, 500)]);
+    if ($rc !== 0) err('Не удалось удалить remote: ' . substr($log, 0, 200), 'REMOTE_REMOVE_FAILED', 500);
+    out(['name' => $name]);
+}
+
+// ---------- remote_set_url ----------
+if ($action === 'remote_set_url') {
+    if ($method !== 'POST') err('Method Not Allowed', 'METHOD', 405);
+    $name = trim((string) ($_POST['name'] ?? ''));
+    $url  = trim((string) ($_POST['url'] ?? ''));
+    if ($name === '') err('Не указано имя remote', 'NO_NAME', 400);
+    if (preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/', $name) !== 1) err('Некорректное имя', 'BAD_NAME', 400);
+    if ($url === '') err('Не указан URL', 'NO_URL', 400);
+    if (strlen($url) > 500) err('URL слишком длинный', 'URL_TOO_LONG', 400);
+    if (preg_match('/\s/', $url) === 1) err('URL содержит пробелы', 'BAD_URL', 400);
+    if (preg_match('~^(https?://|git@|ssh://)~i', $url) !== 1) err('URL должен начинаться с http://, https://, git@ или ssh://', 'BAD_URL', 400);
+    if (!remoteExists($hubRoot, $name)) err('Remote не найден: ' . $name, 'REMOTE_NOT_FOUND', 404);
+    [$rcOld, $oldUrl] = gitCmd($hubRoot, ['remote', 'get-url', $name]);
+    if ($rcOld === 0 && $oldUrl === $url) {
+        out(['name' => $name, 'url' => $url, 'unchanged' => true]);
+    }
+    [$rc, $log] = gitCmd($hubRoot, ['remote', 'set-url', $name, $url], 5);
+    logAction('remote_set_url', $rc === 0 ? 'ok' : 'error', ['remote' => $name, 'url' => $url, 'stderr' => $rc === 0 ? '' : substr($log, 0, 500)]);
+    if ($rc !== 0) err('Не удалось изменить URL: ' . substr($log, 0, 200), 'REMOTE_SET_URL_FAILED', 500);
+    out(['name' => $name, 'url' => $url]);
+}
+// ---------- notes_list ----------
+if ($action === 'notes_list') {
+    if ($method !== 'GET' && $method !== 'POST') err('Method Not Allowed', 'METHOD', 405);
+    [$rc, $logRaw] = gitCmd($hubRoot, ['log', '-n', '30', '--format=%H|%h|%cs|%s']);
+    $commits = [];
+    if ($rc === 0 && $logRaw !== '') {
+        foreach (explode("\n", $logRaw) as $line) {
+            $p = explode('|', $line, 4);
+            if (count($p) < 4) { continue; }
+            [$sha, $short, $date, $subject] = $p;
+            [$rcN, $note] = gitCmd($hubRoot, ['notes', 'show', $sha], 3);
+            $commits[] = [
+                'sha' => $sha,
+                'short' => $short,
+                'date' => $date,
+                'subject' => $subject,
+                'note' => $rcN === 0 ? $note : '',
+            ];
+        }
+    }
+    out(['commits' => $commits]);
+}
+
+// ---------- notes_add ----------
+if ($action === 'notes_add') {
+    if ($method !== 'POST') err('Method Not Allowed', 'METHOD', 405);
+    $sha = trim((string) ($_POST['sha'] ?? ''));
+    $message = trim((string) ($_POST['message'] ?? ''));
+    if ($sha === '') err('Не указан коммит (sha)', 'NO_SHA', 400);
+    if (preg_match('/^[0-9a-f]{4,40}$/i', $sha) !== 1) err('Некорректный sha (4-40 hex-символов)', 'BAD_SHA', 400);
+    if ($message === '') err('Не указано сообщение заметки', 'NO_MESSAGE', 400);
+    if (mb_strlen($message) > 4000) err('Сообщение слишком длинное (макс. 4000)', 'MESSAGE_TOO_LONG', 400);
+    [$rcE, $resolved] = gitCmd($hubRoot, ['rev-parse', '--verify', $sha . '^{commit}'], 3);
+    if ($rcE !== 0 || $resolved === '') err('Коммит не найден: ' . $sha, 'COMMIT_NOT_FOUND', 404);
+    [$rc, $log] = gitCmd($hubRoot, ['notes', 'add', '-f', '-m', $message, $resolved], 10);
+    logAction('notes_add', $rc === 0 ? 'ok' : 'error', ['sha' => $sha, 'resolved' => $resolved, 'stderr' => $rc === 0 ? '' : substr($log, 0, 500)]);
+    if ($rc !== 0) err('Не удалось добавить заметку: ' . substr($log, 0, 200), 'NOTES_ADD_FAILED', 500);
+    out(['sha' => $resolved, 'short' => substr($resolved, 0, 7)]);
+}
+
+// ---------- notes_remove ----------
+if ($action === 'notes_remove') {
+    if ($method !== 'POST') err('Method Not Allowed', 'METHOD', 405);
+    $sha = trim((string) ($_POST['sha'] ?? ''));
+    if ($sha === '') err('Не указан коммит (sha)', 'NO_SHA', 400);
+    if (preg_match('/^[0-9a-f]{4,40}$/i', $sha) !== 1) err('Некорректный sha', 'BAD_SHA', 400);
+    [$rcE, $resolved] = gitCmd($hubRoot, ['rev-parse', '--verify', $sha . '^{commit}'], 3);
+    if ($rcE !== 0 || $resolved === '') err('Коммит не найден: ' . $sha, 'COMMIT_NOT_FOUND', 404);
+    [$rcShow] = gitCmd($hubRoot, ['notes', 'show', $resolved], 3);
+    if ($rcShow !== 0) err('У коммита нет заметки: ' . $sha, 'NOTE_NOT_FOUND', 404);
+    [$rc, $log] = gitCmd($hubRoot, ['notes', 'remove', $resolved], 10);
+    logAction('notes_remove', $rc === 0 ? 'ok' : 'error', ['sha' => $sha, 'resolved' => $resolved, 'stderr' => $rc === 0 ? '' : substr($log, 0, 500)]);
+    if ($rc !== 0) err('Не удалось удалить заметку: ' . substr($log, 0, 200), 'NOTES_REMOVE_FAILED', 500);
+    out(['sha' => $resolved]);
 }
 err('Неизвестное действие: ' . $action, 'UNKNOWN_ACTION', 400);

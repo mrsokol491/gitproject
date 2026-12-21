@@ -41,9 +41,54 @@ use App\Support\Url;
     <div id="maintain-actions"></div>
   </section>
 
-  <section class="ws-settings-section" style="margin-bottom:2rem;">
+  <section id="maintain-notes-sec" class="ws-settings-section" style="margin-bottom:2rem;">
+    <h2>Заметки к коммитам (git notes)</h2>
+    <p class="ws-desc" style="color:#8a93a3;">
+      Заметка — отдельное текстовое сообщение, привязанное к коммиту (refs/notes/commits).
+      Хранится локально в репозитории хаба; автоматически не пушится — на remote уйдёт только
+      отдельным push notes (в следующих подзадачах).
+    </p>
+
+    <form id="maintain-note-form" style="display:flex;flex-direction:column;gap:.5rem;margin:.75rem 0;max-width:48rem;">
+      <label style="font-size:.9em;color:#aaa;">Коммит
+        <select id="note-sha" required
+                style="width:100%;padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;margin-top:.25rem;">
+          <option value="">— загрузка коммитов… —</option>
+        </select>
+      </label>
+      <label style="font-size:.9em;color:#aaa;">Сообщение заметки
+        <textarea id="note-message" rows="3" required maxlength="4000"
+                  style="width:100%;padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;margin-top:.25rem;box-sizing:border-box;font-family:inherit;resize:vertical;"></textarea>
+      </label>
+      <div>
+        <button type="submit" class="btn btn--primary">Сохранить заметку</button>
+      </div>
+    </form>
+
+    <h3 style="margin-top:1rem;">Коммиты и заметки (последние 30)</h3>
+    <div id="maintain-notes-list" style="color:#8a93a3;">Загрузка…</div>
+  </section>
+  <section id="maintain-remotes-sec" class="ws-settings-section" style="margin-bottom:2rem;">
     <h2>Remote'ы хаба</h2>
-    <p class="ws-desc" style="color:#8a93a3;">Управление списком remote (добавить/удалить/изменить URL) — в следующих подзадачах.</p>
+    <p class="ws-desc" style="color:#8a93a3;">
+      Добавление, удаление и изменение URL remote'ов локального репозитория хаба.
+      Push в выбранный remote — кнопкой «Push» в таблице статуса выше (секция «Синхронизация хаба»).
+    </p>
+    <div id="maintain-remotes-list" style="margin:.75rem 0;color:#8a93a3;">Загрузка…</div>
+
+    <h3 style="margin-top:1.25rem;">Добавить remote</h3>
+    <form id="maintain-remote-add" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem;">
+      <input type="text" id="remote-name" placeholder="huggingface" required pattern="[a-zA-Z][a-zA-Z0-9_-]{0,31}"
+             style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;min-width:12rem;">
+      <input type="text" id="remote-url" placeholder="https://huggingface.co/datasets/Sokol491/gitproject.git" required
+             style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;flex:1;min-width:20rem;">
+      <button type="submit" class="btn btn--primary">Добавить</button>
+    </form>
+    <p class="ws-desc" style="color:#8a93a3;font-size:.85em;">
+      URL: <code>http://…</code>, <code>https://…</code>, <code>git@…</code> или <code>ssh://…</code>.
+      Токены для push берутся из <code>.env</code> через credential helper по домену URL.
+      Если хост уже настроен в <code>.env</code> (<code>*_HUB_TOKEN</code>), sync-hub добавит remote автоматически при публикации.
+    </p>
   </section>
 
   <p><a href="<?= htmlspecialchars(Url::to('/?view=settings')) ?>">← Назад в настройки</a></p>

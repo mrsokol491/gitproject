@@ -26,6 +26,7 @@ final class Settings
         }
         $defaults = [
             'dev_mode' => false,
+            'hub_beta' => false,
         ];
         $f = self::file();
         if (is_file($f)) {

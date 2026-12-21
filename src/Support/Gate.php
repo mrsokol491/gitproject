@@ -75,6 +75,9 @@ final class Gate
         if (!self::isMaintainer()) {
             self::denyMaintainer('Доступ только для мейнтейнера хаба');
         }
+        if (!Settings::get('dev_mode', false)) {
+            self::denyMaintainer('Режим разработчика выключен (Настройки → Режим разработчика)');
+        }
     }
 
     /** true — запрос пропущен; false — ответ уже отправлен, роутер должен выйти. */

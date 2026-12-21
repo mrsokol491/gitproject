@@ -127,6 +127,7 @@ if (root) {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
       render(data.data);
+      loadNotes();
     } catch (e) {
       statusEl.textContent = 'Ошибка: ' + e.message;
       statusEl.style.color = '#e57373';
@@ -215,6 +216,8 @@ if (root) {
       div.style.padding = '1px 0';
       return div;
     }, 'Лог действий пуст');
+
+    renderRemotesManage(d.remotes);
   }
 
   if (refreshBtn) refreshBtn.addEventListener('click', loadStatus);
@@ -236,5 +239,295 @@ if (root) {
     doTagCreate(name, message);
   });
 
+  function renderRemotesManage(remotes) {
+    const container = document.getElementById('maintain-remotes-list');
+    if (!container) return;
+    container.innerHTML = '';
+    container.style.color = '';
+    if (!remotes || remotes.length === 0) {
+      const d = el('div', 'Remote\'ов нет.');
+      d.style.color = '#8a93a3';
+      container.appendChild(d);
+      return;
+    }
+    const table = el('table');
+    table.style.width = '100%';
+    table.style.borderCollapse = 'collapse';
+    remotes.forEach(r => {
+      const tr = el('tr');
+      tr.style.borderBottom = '1px solid #222';
+
+      const tdName = el('td', r.name);
+      tdName.style.padding = '4px 8px';
+      tdName.style.fontWeight = 'bold';
+      tdName.style.width = '10rem';
+      tdName.style.whiteSpace = 'nowrap';
+      tr.appendChild(tdName);
+
+      const tdUrl = el('td');
+      tdUrl.style.padding = '4px 8px';
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = r.url || '';
+      inp.dataset.remoteUrl = r.name;
+      inp.style.cssText = 'width:100%;padding:.3rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;font-size:.9em;';
+      tdUrl.appendChild(inp);
+      tr.appendChild(tdUrl);
+
+      const tdAct = el('td');
+      tdAct.style.padding = '4px 8px';
+      tdAct.style.whiteSpace = 'nowrap';
+
+      const saveBtn = el('button', 'Сохранить');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn btn--ghost';
+      saveBtn.style.fontSize = '.85em';
+      saveBtn.style.padding = '2px 8px';
+      saveBtn.style.marginRight = '.25rem';
+      saveBtn.dataset.remoteSave = r.name;
+      tdAct.appendChild(saveBtn);
+
+      const delBtn = el('button', 'Удалить');
+      delBtn.type = 'button';
+      delBtn.style.cssText = 'padding:2px 8px;font-size:.85em;border-radius:4px;border:1px solid #d66;background:transparent;color:#e57373;cursor:pointer;';
+      delBtn.dataset.remoteDelete = r.name;
+      tdAct.appendChild(delBtn);
+
+      tr.appendChild(tdAct);
+      table.appendChild(tr);
+    });
+    container.appendChild(table);
+  }
+
+  async function doRemoteAdd(name, url) {
+    showJob('Добавление remote ' + name + '…');
+    try {
+      const { res, data } = await postAction({ action: 'remote_add', name, url });
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      showJob('Remote добавлен: ' + name);
+      const frm = document.getElementById('maintain-remote-add');
+      if (frm) frm.reset();
+      await loadStatus();
+    } catch (e) { showJob('Добавление: ' + e.message, true); }
+  }
+
+  async function doRemoteSave(name, url) {
+    if (!url) { showJob('Пустой URL', true); return; }
+    showJob('Изменение URL remote ' + name + '…');
+    try {
+      const { res, data } = await postAction({ action: 'remote_set_url', name, url });
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      if (data.data && data.data.unchanged) {
+        showJob('URL не изменился: ' + name);
+      } else {
+        showJob('URL обновлён: ' + name);
+      }
+      await loadStatus();
+    } catch (e) { showJob('Сохранение: ' + e.message, true); }
+  }
+
+  async function doRemoteDelete(name) {
+    if (!confirm('Удалить remote «' + name + '» из локального репозитория хаба?\nСам репозиторий на хосте не удаляется.')) return;
+    showJob('Удаление remote ' + name + '…');
+    try {
+      const { res, data } = await postAction({ action: 'remote_remove', name, confirm: 'YES' });
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      showJob('Remote удалён: ' + name);
+      await loadStatus();
+    } catch (e) { showJob('Удаление: ' + e.message, true); }
+  }
+
+  const remotesListEl = document.getElementById('maintain-remotes-list');
+  if (remotesListEl) {
+    remotesListEl.addEventListener('click', (e) => {
+      const saveBtn = e.target.closest('button[data-remote-save]');
+      if (saveBtn) {
+        const tr = saveBtn.closest('tr');
+        const inp = tr ? tr.querySelector('input[data-remote-url]') : null;
+        if (inp) doRemoteSave(saveBtn.dataset.remoteSave, inp.value.trim());
+        return;
+      }
+      const delBtn = e.target.closest('button[data-remote-delete]');
+      if (delBtn) doRemoteDelete(delBtn.dataset.remoteDelete);
+    });
+  }
+
+  const remoteAddForm = document.getElementById('maintain-remote-add');
+  if (remoteAddForm) {
+    remoteAddForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('remote-name').value.trim();
+      const url = document.getElementById('remote-url').value.trim();
+      if (!name || !url) { showJob('Заполните имя и URL', true); return; }
+      doRemoteAdd(name, url);
+    });
+  }
+  async function loadNotes() {
+    const listEl = document.getElementById('maintain-notes-list');
+    const selectEl = document.getElementById('note-sha');
+    const msgEl = document.getElementById('note-message');
+    if (!listEl) return;
+    try {
+      const res = await fetch(apiActions + '?action=notes_list', { headers: { 'Accept': 'application/json' } });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      renderNotes(data.data.commits || []);
+      if (selectEl) {
+        const prev = selectEl.value;
+        selectEl.innerHTML = '';
+        (data.data.commits || []).forEach(c => {
+          const o = el('option', (c.short || '') + ' — ' + (c.date || '') + ' — ' + (c.subject || ''));
+          o.value = c.sha || '';
+          selectEl.appendChild(o);
+        });
+        if (prev && Array.from(selectEl.options).some(o => o.value === prev)) {
+          selectEl.value = prev;
+        }
+        syncNoteMessage(selectEl, msgEl, data.data.commits || []);
+      }
+    } catch (e) {
+      listEl.textContent = 'Ошибка загрузки заметок: ' + e.message;
+      listEl.style.color = '#e57373';
+    }
+  }
+
+  function syncNoteMessage(selectEl, msgEl, commits) {
+    if (!selectEl || !msgEl) return;
+    const c = commits.find(x => x.sha === selectEl.value);
+    if (c) {
+      msgEl.value = c.note || '';
+    }
+  }
+
+  function renderNotes(commits) {
+    const listEl = document.getElementById('maintain-notes-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    listEl.style.color = '';
+    if (!commits.length) {
+      const d = el('div', 'Коммитов нет.');
+      d.style.color = '#8a93a3';
+      listEl.appendChild(d);
+      return;
+    }
+    const table = el('table');
+    table.style.width = '100%';
+    table.style.borderCollapse = 'collapse';
+    const thead = el('thead');
+    const trh = el('tr');
+    ['SHA', 'Дата', 'Сообщение коммита', 'Заметка', ''].forEach(h => {
+      const th = el('th', h);
+      th.style.textAlign = 'left';
+      th.style.padding = '4px 8px';
+      th.style.borderBottom = '1px solid #333';
+      trh.appendChild(th);
+    });
+    thead.appendChild(trh);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    commits.forEach(c => {
+      const tr = el('tr');
+      const tdSha = el('td', c.short || '');
+      tdSha.style.padding = '4px 8px';
+      tdSha.style.borderBottom = '1px solid #222';
+      tdSha.style.fontFamily = 'monospace';
+      tr.appendChild(tdSha);
+
+      const tdDate = el('td', c.date || '');
+      tdDate.style.padding = '4px 8px';
+      tdDate.style.borderBottom = '1px solid #222';
+      tr.appendChild(tdDate);
+
+      const tdSubj = el('td', c.subject || '');
+      tdSubj.style.padding = '4px 8px';
+      tdSubj.style.borderBottom = '1px solid #222';
+      tr.appendChild(tdSubj);
+
+      const tdNote = el('td', c.note || '—');
+      tdNote.style.padding = '4px 8px';
+      tdNote.style.borderBottom = '1px solid #222';
+      tdNote.style.whiteSpace = 'pre-wrap';
+      if (c.note) tdNote.style.color = '#ffd54f'; else tdNote.style.color = '#666';
+      tr.appendChild(tdNote);
+
+      const tdAct = el('td');
+      tdAct.style.padding = '4px 8px';
+      tdAct.style.borderBottom = '1px solid #222';
+      tdAct.style.whiteSpace = 'nowrap';
+      if (c.note) {
+        const del = el('button', 'Удалить');
+        del.type = 'button';
+        del.style.cssText = 'padding:2px 8px;font-size:.85em;border-radius:4px;border:1px solid #d66;background:transparent;color:#e57373;cursor:pointer;';
+        del.dataset.noteDelete = c.sha || '';
+        tdAct.appendChild(del);
+      } else {
+        const add = el('button', 'Выбрать');
+        add.type = 'button';
+        add.style.cssText = 'padding:2px 8px;font-size:.85em;border-radius:4px;border:1px solid #444;background:transparent;color:#bbb;cursor:pointer;';
+        add.dataset.noteSelect = c.sha || '';
+        tdAct.appendChild(add);
+      }
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    listEl.appendChild(table);
+  }
+
+  async function doNoteSave(sha, message) {
+    if (!sha || !message) { showJob('Выберите коммит и заполните сообщение', true); return; }
+    showJob('Сохранение заметки…');
+    try {
+      const { res, data } = await postAction({ action: 'notes_add', sha, message });
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      showJob('Заметка сохранена: ' + (data.data.short || sha));
+      await loadNotes();
+    } catch (e) { showJob('Заметка: ' + e.message, true); }
+  }
+
+  async function doNoteDelete(sha) {
+    if (!confirm('Удалить заметку у коммита ' + sha.slice(0, 7) + '?')) return;
+    showJob('Удаление заметки…');
+    try {
+      const { res, data } = await postAction({ action: 'notes_remove', sha, confirm: 'YES' });
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      showJob('Заметка удалена: ' + sha.slice(0, 7));
+      await loadNotes();
+    } catch (e) { showJob('Удаление: ' + e.message, true); }
+  }
+
+  const noteForm = document.getElementById('maintain-note-form');
+  const noteSha = document.getElementById('note-sha');
+  const noteMessage = document.getElementById('note-message');
+  if (noteSha) {
+    noteSha.addEventListener('change', () => {
+      fetch(apiActions + '?action=notes_list', { headers: { 'Accept': 'application/json' } })
+        .then(r => r.json())
+        .then(data => { if (data.ok) syncNoteMessage(noteSha, noteMessage, data.data.commits || []); })
+        .catch(() => {});
+    });
+  }
+  if (noteForm) {
+    noteForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const sha = noteSha ? noteSha.value : '';
+      const message = noteMessage ? noteMessage.value.trim() : '';
+      doNoteSave(sha, message);
+    });
+  }
+  const notesListEl = document.getElementById('maintain-notes-list');
+  if (notesListEl) {
+    notesListEl.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('button[data-note-delete]');
+      if (delBtn) { doNoteDelete(delBtn.dataset.noteDelete); return; }
+      const selBtn = e.target.closest('button[data-note-select]');
+      if (selBtn && noteSha) {
+        noteSha.value = selBtn.dataset.noteSelect;
+        if (noteMessage) noteMessage.value = '';
+        if (noteMessage) noteMessage.focus();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }
   loadStatus();
 }
