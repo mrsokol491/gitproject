@@ -15,6 +15,10 @@ function strip_ansi($text) {
 }
 
 $workspace = dirname(__DIR__, 2);
+
+require_once $workspace . '/src/autoload.php';
+\App\Support\Env::load($workspace . '/.env');
+\App\Support\Gate::requireMaintainer();
 $hubRoot = $workspace;
 $hubGitDir = "$hubRoot/.git";
 $hubScript = "$workspace/bin/hub/gitproject-sync-hub.sh";

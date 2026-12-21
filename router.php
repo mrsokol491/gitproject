@@ -39,6 +39,13 @@ $uri = (string) (preg_replace('#/+#', '/', $uri) ?? '/');
 // Ветки /hub/app/<slug> и /<slug> ниже перезапишут его своим префиксом.
 $_SERVER['APP_BASE_PATH'] = ($uri === '/hub' || str_starts_with($uri, '/hub/')) ? '/hub' : '';
 
+// API и админка хаба могут приходить с префиксом /hub/ (через nginx)
+if (str_starts_with($uri, '/hub/api/')) {
+    $uri = '/api/' . substr($uri, 9);
+} elseif ($uri === '/hub/admin.php') {
+    $uri = '/admin.php';
+}
+
 // --- 0) Доступ: реальный IP за nginx, Basic Auth для LAN, CSRF для записи -----
 require_once __DIR__ . '/src/autoload.php';
 if (!\App\Support\Gate::handle($envFile, $uri)) {

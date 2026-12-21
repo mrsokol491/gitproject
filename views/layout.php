@@ -18,8 +18,12 @@ $ws_view_files = [
     'hosts'   => __DIR__ . '/hosts.php',
     'market'  => __DIR__ . '/market.php',
     'git-add' => __DIR__ . '/git-add.php',
+    'settings' => __DIR__ . '/settings.php',
+    'maintain' => __DIR__ . '/maintain.php',
 ];
 $ws_content = $ws_view_files[$ws_view] ?? $ws_view_files['home'];
+$__layoutIsMaintainer = \App\Support\Gate::isMaintainer();
+$__layoutDevMode = (bool) \App\Support\Settings::get('dev_mode', false);
 ?><!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -42,7 +46,10 @@ $ws_content = $ws_view_files[$ws_view] ?? $ws_view_files['home'];
     <div class="ws-sec">Marketplace</div>
     <a class="ws-item<?= $ws_view === 'market' ? ' ws-item--on' : '' ?>" href="<?= htmlspecialchars(\App\Support\Url::to('/?view=market')) ?>">🛒 Каталог <span class="ws-count"><?= (int) $ws_side['market'] ?></span></a>
     <div class="ws-sec">System</div>
-    <a class="ws-item<?= $ws_view === 'hosts' ? ' ws-item--on' : '' ?>" href="<?= htmlspecialchars(\App\Support\Url::to('/?view=hosts')) ?>">🔑 Хосты и токены <span class="ws-count"><?= (int) $ws_side['hosts'] ?></span></a>
+    <a class="ws-item<?= $ws_view === 'settings' ? ' ws-item--on' : '' ?>" href="<?= htmlspecialchars(\App\Support\Url::to('/?view=settings')) ?>">⚙ Настройки</a>
+    <?php if ($__layoutIsMaintainer && $__layoutDevMode): ?>
+    <a class="ws-item<?= $ws_view === 'maintain' ? ' ws-item--on' : '' ?>" href="<?= htmlspecialchars(\App\Support\Url::to('/?view=maintain')) ?>">🛠 Обслуживание хаба</a>
+    <?php endif; ?>
   </nav>
   <div class="ws-hub" id="hub-update">
     <div class="ws-hub-title">Hub</div>
@@ -78,7 +85,7 @@ if (is_readable($wsEnv)) {
     <div class="ws-pills" id="ws-pills"><?= $ws_pills ?></div>
     <div class="ws-head-right">
       <input type="search" class="ws-search" id="ws-search" placeholder="<?= htmlspecialchars($ws_search_ph) ?>" maxlength="80">
-      <a class="ws-gear" href="<?= htmlspecialchars(\App\Support\Url::to('/?view=hosts')) ?>" title="Хосты и токены">⚙</a>
+      <a class="ws-gear" href="<?= htmlspecialchars(\App\Support\Url::to('/?view=settings')) ?>" title="Настройки">⚙</a>
       <span class="ws-user">@<?= htmlspecialchars($wsUser, ENT_QUOTES) ?></span>
     </div>
   </header>
@@ -91,9 +98,5 @@ if (is_readable($wsEnv)) {
 <script type="module" src="/assets/js/project-page.js?v=19"></script>
 <script type="module" src="/assets/js/project-git.js?v=1"></script>
 <script type="module" src="/assets/js/workspace.js?v=12"></script>
-
-<form id="setup_services_form" method="POST" action="<?= htmlspecialchars(\App\Support\Url::to('/api/setup_services.php')) ?>" style="position:fixed; bottom:20px; right:20px; z-index:9999;">
-    <button type="submit" style="padding:12px 20px; background:#06c; color:#fff; border:none; border-radius:6px; cursor:pointer; font-weight:bold; box-shadow:0 4px 6px rgba(0,0,0,0.2);">⚙️ Автозапуск сервисов</button>
-</form>
 </body>
 </html>

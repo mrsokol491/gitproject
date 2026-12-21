@@ -268,11 +268,18 @@ $hostsCfg = json_decode((string) @file_get_contents(__DIR__ . '/config/hosts.jso
 $ws_side['hosts'] = is_array($hostsCfg) ? count($hostsCfg) : 0;
 
 $ws_view = (string) ($_GET['view'] ?? 'home');
-if (!in_array($ws_view, ['home', 'hosts', 'market', 'git-add'], true)) {
+if (!in_array($ws_view, ['home', 'hosts', 'market', 'git-add', 'settings', 'maintain'], true)) {
     $ws_view = 'home';
 }
 if ($project !== null) {
     $ws_view = 'home';
+}
+if ($ws_view === 'maintain') {
+    $__isMaintainer = \App\Support\Gate::isMaintainer();
+    $__devMode = (bool) \App\Support\Settings::get('dev_mode', false);
+    if (!$__isMaintainer || !$__devMode) {
+        $ws_view = 'home';
+    }
 }
 
 $ws_synced = 0;
@@ -309,6 +316,16 @@ if ($project !== null) {
 } elseif ($ws_view === 'market') {
     $ws_title = 'Маркетплейс · GitProject';
     $ws_crumb = 'Marketplace / Каталог';
+    $ws_pills = '';
+    $ws_search_ph = 'Поиск (на главной)';
+} elseif ($ws_view === 'settings') {
+    $ws_title = 'Настройки · GitProject';
+    $ws_crumb = 'System / Настройки';
+    $ws_pills = '';
+    $ws_search_ph = 'Поиск (на главной)';
+} elseif ($ws_view === 'maintain') {
+    $ws_title = 'Обслуживание хаба · GitProject';
+    $ws_crumb = 'System / Обслуживание хаба';
     $ws_pills = '';
     $ws_search_ph = 'Поиск (на главной)';
 } else {
