@@ -43,8 +43,8 @@ if ($method === 'POST') {
     }
 }
 
-$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity'];
-$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template'];
+$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity', 'remote_list', 'sync_job_status'];
+$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove'];
 if (!in_array($action, $readActions, true) && !in_array($action, $writeActions, true)) {
     respond(false, ['error' => 'неизвестное действие: ' . $action], 'unknown_action');
 }
@@ -244,6 +244,99 @@ if ($action === 'composer_from_template') {
 if ($action === 'identity') {
     respond(true, ['gitid' => !empty($_SESSION['gitid_nickname']), 'nickname' => $_SESSION['gitid_nickname'] ?? null]);
 }
+if ($action === 'remote_list') {
+    $r = GitOps::run($slug, ['remote', '-v']);
+    $rows = [];
+    foreach (array_filter(explode("\n", trim($r['stdout']))) as $line) {
+        if (preg_match('/^(\S+)\t(\S+)\s+\((fetch|push)\)$/', $line, $m) && $m[3] === 'fetch') {
+            $rows[] = ['name' => $m[1], 'url' => $m[2]];
+        }
+    }
+    respond(true, ['remotes' => $rows]);
+}
+if ($action === 'remote_set_url') {
+    $name = (string)($body['name'] ?? '');
+    $url = trim((string)($body['url'] ?? ''));
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя remote'], 'validation');
+    }
+    if (!preg_match('#^(https://|git@|ssh://)[^\s]+$#', $url)) {
+        respond(false, ['error' => 'URL: https://, git@ или ssh:// без пробелов'], 'validation');
+    }
+    finish($slug, 'remote_set_url', GitOps::run($slug, ['remote', 'set-url', $name, $url]), ['remote' => $name]);
+}
+if ($action === 'fetch_remote') {
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя remote'], 'validation');
+    }
+    finish($slug, 'fetch_remote', GitOps::run($slug, ['fetch', $name], 60), ['remote' => $name]);
+}
+
+if ($action === 'remote_add') {
+    $name = (string)($body['name'] ?? '');
+    $url = trim((string)($body['url'] ?? ''));
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя remote'], 'validation');
+    }
+    if (!preg_match('#^(https://|git@|ssh://)[^\s]+$#', $url)) {
+        respond(false, ['error' => 'URL: https://, git@ или ssh:// без пробелов'], 'validation');
+    }
+    finish($slug, 'remote_add', GitOps::run($slug, ['remote', 'add', $name, $url]), ['remote' => $name]);
+}
+if ($action === 'remote_remove') {
+    if (!confirmOk($body)) {
+        respond(false, ['error' => 'удаление remote требует confirm=YES'], 'confirm');
+    }
+    $name = (string)($body['name'] ?? '');
+    if (!refNameOk($name)) {
+        respond(false, ['error' => 'некорректное имя remote'], 'validation');
+    }
+    finish($slug, 'remote_remove', GitOps::run($slug, ['remote', 'remove', $name]), ['remote' => $name]);
+}
+if ($action === 'sync_job_status') {
+    $jobsDir = GitOps::hubRoot() . '/data/jobs';
+    $jobFile = $jobsDir . '/' . $slug . '.json';
+    if (!is_file($jobFile)) {
+        respond(true, ['status' => 'idle', 'progress' => 0, 'log' => '', 'error' => '']);
+    }
+    $job = json_decode((string)file_get_contents($jobFile), true);
+    if (!is_array($job)) {
+        respond(false, ['error' => 'job повреждён'], 'job_read');
+    }
+    $logFile = $jobsDir . '/' . $slug . '.log';
+    $log = is_file($logFile) ? (string)file_get_contents($logFile) : '';
+    $log = preg_replace('/\x1b\[[0-9;]*[a-zA-Z]/', '', $log) ?? $log;
+    $status = (string)($job['status'] ?? 'pending');
+    $pid = (int)($job['pid'] ?? 0);
+    $alive = $pid > 0 && function_exists('posix_kill') ? posix_kill($pid, 0) : false;
+    if ($pid > 0 && !$alive && in_array($status, ['pending', 'running'], true)) {
+        $status = preg_match('/(Ошибка|error|failed|фатал)/i', $log) === 1 ? 'failed' : 'completed';
+        $job['status'] = $status;
+        $job['progress'] = 100;
+        file_put_contents($jobFile, json_encode($job, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
+        $marker = $jobsDir . '/' . $slug . '.' . ($job['job_id'] ?? 'x') . '.logged';
+        if (!is_file($marker)) {
+            GitOps::appendLog($slug, [
+                'action' => 'push_all',
+                'result' => $status === 'completed' ? 'ok' : 'error',
+                'stderr' => $status === 'failed' ? mb_substr($log, -500) : '',
+            ]);
+            file_put_contents($marker, '1');
+        }
+    }
+    $progress = (int)($job['progress'] ?? 0);
+    if (in_array($status, ['pending', 'running'], true)) {
+        $progress = min(95, max(10, count(array_filter(explode("\n", $log))) * 3));
+    }
+    respond(true, [
+        'status' => $status,
+        'progress' => $progress,
+        'log' => mb_substr($log, -8000),
+        'error' => (string)($job['error'] ?? ''),
+    ]);
+}
+
 if ($action === 'overview') {
     respond(true, GitOps::overview($slug));
 }

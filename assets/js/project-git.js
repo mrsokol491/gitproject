@@ -247,3 +247,86 @@ $('pg-tabs')?.addEventListener('click', (ev) => {
   if (t === 'branches') { loadBranches(); }
   if (t === 'tags') { loadTags(); }
 });
+
+// --- issue #15, этап C: fetch/push-all job, управление remote ---
+async function loadRemotes() {
+  const box = $('pg-remote-table');
+  if (!box) { return; }
+  const r = await gj('remote_list', `&slug=${encodeURIComponent(slugOf())}`);
+  if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
+  box.innerHTML = '<table><thead><tr><th>Remote</th><th>URL</th><th>Действия</th></tr></thead><tbody>'
+    + r.data.remotes.map((x) => '<tr><td>' + esc(x.name) + '</td><td><input type="text" class="pg-rem-url" data-name="' + esc(x.name) + '" value="' + esc(x.url) + '"></td><td>'
+      + '<button type="button" class="btn" data-rem="fetch" data-name="' + esc(x.name) + '">Fetch</button> '
+      + '<button type="button" class="btn" data-rem="save" data-name="' + esc(x.name) + '">Сохранить URL</button> '
+      + '<button type="button" class="btn btn--danger" data-rem="remove" data-name="' + esc(x.name) + '">Удалить</button>'
+      + '</td></tr>').join('') + '</tbody></table>';
+}
+let syncTimer = null;
+async function pollSync() {
+  const r = await gj('sync_job_status', `&slug=${encodeURIComponent(slugOf())}`);
+  const state = $('pg-push-all-state');
+  const log = $('pg-push-all-log');
+  if (!r.ok) { if (state) { state.textContent = '✗ ' + r.error; } return; }
+  const d = r.data;
+  if (state) { state.textContent = d.status + ' · ' + d.progress + '%'; }
+  if (log) { log.hidden = false; log.textContent = d.log || '(лог пуст)'; }
+  if (d.status === 'completed' || d.status === 'failed' || d.status === 'idle') {
+    const btn = $('pg-push-all');
+    if (btn) { btn.disabled = false; }
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    loaded.overview = false;
+    return;
+  }
+  syncTimer = setTimeout(pollSync, 1500);
+}
+$('pg-push-all')?.addEventListener('click', async () => {
+  const btn = $('pg-push-all');
+  if (btn) { btn.disabled = true; }
+  const state = $('pg-push-all-state');
+  if (state) { state.textContent = 'запуск…'; }
+  const r = await fetch(`${BASE}/api/sync_async.php`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug: slugOf(), mode: 'all' }),
+  }).then((x) => x.json());
+  if (!r.ok) {
+    if (state) { state.textContent = '✗ ' + (r.error || 'ошибка запуска'); }
+    if (btn) { btn.disabled = false; }
+    return;
+  }
+  pollSync();
+});
+$('pg-remote-table')?.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-rem]');
+  if (!btn) { return; }
+  const name = btn.dataset.name;
+  const act = btn.dataset.rem;
+  if (act === 'fetch') {
+    logTo('pg-remote-log', await gjPost('fetch_remote', { slug: slugOf(), name }));
+    return;
+  }
+  if (act === 'save') {
+    const input = document.querySelector('.pg-rem-url[data-name="' + CSS.escape(name) + '"]');
+    logTo('pg-remote-log', await gjPost('remote_set_url', { slug: slugOf(), name, url: (input?.value || '').trim() }));
+    loadRemotes();
+    return;
+  }
+  if (act === 'remove') {
+    if (!askYes('Удалить remote ' + name + '?')) { return; }
+    logTo('pg-remote-log', await gjPost('remote_remove', { slug: slugOf(), name, confirm: 'YES' }));
+    loadRemotes();
+  }
+});
+$('pg-remote-add')?.addEventListener('click', async () => {
+  logTo('pg-remote-log', await gjPost('remote_add', {
+    slug: slugOf(),
+    name: ($('pg-remote-add-name')?.value || '').trim(),
+    url: ($('pg-remote-add-url')?.value || '').trim(),
+  }));
+  loadRemotes();
+});
+$('pg-tabs')?.addEventListener('click', (ev) => {
+  if (ev.target.closest('.pg-tab-btn')?.dataset.pgTab === 'sync') { loadRemotes(); }
+});
+const extra = $('pg-sync-extra');
+if (extra) { $('pg-tab-sync')?.appendChild(extra); }

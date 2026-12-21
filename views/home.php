@@ -106,7 +106,19 @@ if ($project === null): ?>
       <div id="pg-ops-list"></div>
     </div>
   </section>
-  <section class="pg-tab" id="pg-tab-sync" role="tabpanel" hidden></section>
+  <section class="pg-tab" id="pg-tab-sync" role="tabpanel" hidden>
+    <div class="pg-form" id="pg-sync-extra">
+      <h3 class="action-group-title">Расширенная синхронизация</h3>
+      <button type="button" class="btn btn--primary" id="pg-push-all">Опубликовать во все remote (фон)</button>
+      <span class="pg-soon" id="pg-push-all-state"></span>
+      <pre class="hub-log" id="pg-push-all-log" hidden></pre>
+      <div id="pg-remote-table"></div>
+      <input type="text" id="pg-remote-add-name" maxlength="60" placeholder="Имя нового remote">
+      <input type="text" id="pg-remote-add-url" maxlength="300" placeholder="URL (https://…)">
+      <button type="button" class="btn" id="pg-remote-add">Добавить remote</button>
+      <pre class="hub-log" id="pg-remote-log" hidden></pre>
+    </div>
+  </section>
   <section class="pg-tab" id="pg-tab-commit" role="tabpanel" hidden>
     <div class="pg-form">
       <label class="info-label" for="pg-commit-msg">Сообщение коммита</label>
