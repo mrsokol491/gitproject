@@ -46,6 +46,20 @@ ensure_openssl() {
   else err "openssl не найден"; exit 1; fi
 }
 
+# dnf-шаг с таймаутом и понятной ошибкой (issue #13): не глотаем сбой молча
+dnf_step() {
+  local t="$1" desc="$2"; shift 2
+  local lf="/tmp/gitproject-dnf-install.log" rc=0
+  log "  dnf: $desc (таймаут ${t}s)"
+  sudo timeout "$t" dnf -y --setopt=timeout=10 --setopt=retries=1 "$@" >>"$lf" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    err "dnf-шаг '$desc' прерван (код $rc: таймаут/зеркало/сеть). Лог: $lf и /var/log/dnf.log"
+    tail -n 5 "$lf" >&2 || true
+    return 1
+  fi
+  return 0
+}
+
 ensure_php() {
   if command -v php >/dev/null 2>&1 && php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
     log "PHP $(php -r 'echo PHP_VERSION;') — OK"
@@ -85,12 +99,12 @@ ensure_php() {
     . /etc/os-release 2>/dev/null || true
     if echo "${ID:-} ${NAME:-} ${PRETTY_NAME:-}" | grep -qiE 'redos|red os'; then
       log "RedOS: подключаем репозиторий php83 и обновляем PHP..."
-      sudo timeout 120 dnf -y --setopt=timeout=10 --setopt=retries=1 install php83-release >/dev/null || true
-      sudo timeout 60 dnf clean all >/dev/null || true
-      sudo timeout 120 dnf -y --setopt=timeout=10 --setopt=retries=1 makecache >/dev/null || true
-      sudo timeout 120 dnf -y --setopt=timeout=10 --setopt=retries=1 update php >/dev/null || true
+      dnf_step 120 "install php83-release" install php83-release || exit 1
+      dnf_step 60 "clean all" clean all || exit 1
+      dnf_step 120 "makecache" makecache || exit 1
+      dnf_step 120 "update php" update php || exit 1
       if ! php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
-        sudo timeout 120 dnf -y --setopt=timeout=10 --setopt=retries=1 install php-cli php-pdo php-mbstring php-xml php-curl >/dev/null 2>&1 || true
+        dnf_step 120 "install php-cli php-pdo php-mbstring php-xml php-curl" install php-cli php-pdo php-mbstring php-xml php-curl || true
       fi
       if php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);'; then
         log "PHP $(php -r 'echo PHP_VERSION;') установлен (RedOS)."

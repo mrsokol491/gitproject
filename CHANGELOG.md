@@ -15,6 +15,9 @@
 - `doc/git-credential-multi.md`: убрана рекомендация симлинка
   `~/Имя/gitproject → ~/gitproject` (issue #14).
 
+- RedOS: dnf-шаги установки PHP 8.3 завершаются по таймауту с понятной ошибкой
+  (имя шага, код возврата, хвост лога /tmp/gitproject-dnf-install.log и
+  /var/log/dnf.log) вместо молчаливого `|| true` (issue #13).
 ### Связанные задачи
 - issue #13: RedOS — `install.sh` не устанавливает PHP 8.3 автоматически
   (php83-release, зависание dnf, порядок sudo/timeout). Отслеживается отдельно.
