@@ -100,7 +100,7 @@ async function loadReflog(slug) {
   const rows = r.data.reflog;
   if (!rows.length) { box.innerHTML = '<p class="pg-soon">Reflog пуст.</p>'; return; }
   box.innerHTML = '<table><thead><tr><th>SHA</th><th>Запись</th><th>Действие</th><th></th></tr></thead><tbody>'
-    + rows.map((x) => '<tr><td><code>' + esc(x.sha) + '</code></td><td>' + esc(x.entry) + '</td><td>' + esc(x.subject) + '</td><td><button type="button" class="btn btn--danger" data-rl="reset" data-entry="' + esc(x.entry) + '">Откатиться сюда</button></td></tr>').join('')
+    + rows.map((x) => '<tr><td><code>' + esc(x.sha) + '</code></td><td>' + esc(x.entry) + '</td><td>' + esc(x.subject) + '</td><td><button type="button" class="btn btn--danger" data-rl="reset" data-entry="' + esc(x.entry) + '" title="git reset --hard на запись reflog (требует YES)">Откатиться сюда</button></td></tr>').join('')
     + '</tbody></table>';
 }
 
@@ -151,7 +151,7 @@ async function loadBranches() {
   if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
   box.innerHTML = '<table><thead><tr><th>Ветка</th><th>HEAD</th><th>Действия</th></tr></thead><tbody>'
     + r.data.branches.map((b) => '<tr><td>' + esc(b.name) + (b.current ? ' <strong>(текущая)</strong>' : '') + '</td><td><code>' + esc(b.sha) + '</code></td><td>'
-      + (b.current ? '' : '<button type="button" class="btn" data-br="checkout" data-name="' + esc(b.name) + '">Переключить</button> <button type="button" class="btn" data-br="merge" data-name="' + esc(b.name) + '">Слить ff</button> <button type="button" class="btn btn--danger" data-br="delete" data-name="' + esc(b.name) + '">Удалить</button>')
+      + (b.current ? '' : '<button type="button" class="btn" data-br="checkout" data-name="' + esc(b.name) + '" title="git checkout: переключиться на ветку">Переключить</button> <button type="button" class="btn" data-br="merge" data-name="' + esc(b.name) + '" title="git merge --ff-only: слить ветку в текущую">Слить ff</button> <button type="button" class="btn btn--danger" data-br="delete" data-name="' + esc(b.name) + '" title="git branch -d: удалить ветку (требует YES)">Удалить</button>')
       + '</td></tr>').join('') + '</tbody></table>';
 }
 async function loadTags() {
@@ -161,7 +161,7 @@ async function loadTags() {
   if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
   box.innerHTML = r.data.tags.length
     ? '<table><thead><tr><th>Тег</th><th>HEAD</th><th></th></tr></thead><tbody>'
-      + r.data.tags.map((t) => '<tr><td>' + esc(t.name) + '</td><td><code>' + esc(t.sha) + '</code></td><td><button type="button" class="btn" data-tg="push" data-name="' + esc(t.name) + '">Опубликовать</button> <button type="button" class="btn btn--danger" data-tg="delete" data-name="' + esc(t.name) + '">Удалить</button></td></tr>').join('') + '</tbody></table>'
+      + r.data.tags.map((t) => '<tr><td>' + esc(t.name) + '</td><td><code>' + esc(t.sha) + '</code></td><td><button type="button" class="btn" data-tg="push" data-name="' + esc(t.name) + '" title="git push refs/tags/&lt;тег&gt; на все remote">Опубликовать</button> <button type="button" class="btn btn--danger" data-tg="delete" data-name="' + esc(t.name) + '" title="git tag -d: удалить тег (требует YES)">Удалить</button></td></tr>').join('') + '</tbody></table>'
     : '<p class="pg-soon">Тегов нет.</p>';
 }
 $('pg-commit-do')?.addEventListener('click', async () => {
@@ -267,9 +267,9 @@ async function loadRemotes() {
   if (!r.ok) { box.textContent = '✗ ' + r.error; return; }
   box.innerHTML = '<table><thead><tr><th>Remote</th><th>URL</th><th>Действия</th></tr></thead><tbody>'
     + r.data.remotes.map((x) => '<tr><td>' + esc(x.name) + '</td><td><input type="text" class="pg-rem-url" data-name="' + esc(x.name) + '" value="' + esc(x.url) + '"></td><td>'
-      + '<button type="button" class="btn" data-rem="fetch" data-name="' + esc(x.name) + '">Fetch</button> '
-      + '<button type="button" class="btn" data-rem="save" data-name="' + esc(x.name) + '">Сохранить URL</button> '
-      + '<button type="button" class="btn btn--danger" data-rem="remove" data-name="' + esc(x.name) + '">Удалить</button>'
+      + '<button type="button" class="btn" data-rem="fetch" data-name="' + esc(x.name) + '" title="git fetch: получить_refs remote">Fetch</button> '
+      + '<button type="button" class="btn" data-rem="save" data-name="' + esc(x.name) + '" title="git remote set-url: сменить URL remote">Сохранить URL</button> '
+      + '<button type="button" class="btn btn--danger" data-rem="remove" data-name="' + esc(x.name) + '" title="git remote remove (требует YES)">Удалить</button>'
       + '</td></tr>').join('') + '</tbody></table>';
 }
 let syncTimer = null;
@@ -351,8 +351,8 @@ async function loadStashes() {
   box.innerHTML = r.data.stashes.length
     ? '<table><thead><tr><th>Ref</th><th>Дата</th><th>Описание</th><th></th></tr></thead><tbody>'
       + r.data.stashes.map((s) => '<tr><td><code>' + esc(s.ref) + '</code></td><td>' + esc(s.date) + '</td><td>' + esc(s.subject) + '</td><td>'
-        + '<button type="button" class="btn" data-st="apply" data-ref="' + esc(s.ref) + '">Применить</button> '
-        + '<button type="button" class="btn btn--danger" data-st="drop" data-ref="' + esc(s.ref) + '">Удалить</button></td></tr>').join('')
+        + '<button type="button" class="btn" data-st="apply" data-ref="' + esc(s.ref) + '" title="git stash apply: применить запись">Применить</button> '
+        + '<button type="button" class="btn btn--danger" data-st="drop" data-ref="' + esc(s.ref) + '" title="git stash drop: удалить запись (требует YES)">Удалить</button></td></tr>').join('')
       + '</tbody></table>'
     : '<p class="pg-soon">Stash пуст.</p>';
 }

@@ -109,13 +109,13 @@ if ($project === null): ?>
   <section class="pg-tab" id="pg-tab-sync" role="tabpanel" hidden>
     <div class="pg-form" id="pg-sync-extra">
       <h3 class="action-group-title">Расширенная синхронизация</h3>
-      <button type="button" class="btn btn--primary" id="pg-push-all">Опубликовать во все remote (фон)</button>
+      <button type="button" class="btn btn--primary" id="pg-push-all" title="Фоновый job: gitproject-sync.sh &lt;slug&gt; --all; прогресс и лог ниже">Опубликовать во все remote (фон)</button>
       <span class="pg-soon" id="pg-push-all-state"></span>
       <pre class="hub-log" id="pg-push-all-log" hidden></pre>
       <div id="pg-remote-table"></div>
       <input type="text" id="pg-remote-add-name" maxlength="60" placeholder="Имя нового remote">
       <input type="text" id="pg-remote-add-url" maxlength="300" placeholder="URL (https://…)">
-      <button type="button" class="btn" id="pg-remote-add">Добавить remote</button>
+      <button type="button" class="btn" id="pg-remote-add" title="git remote add &lt;имя&gt; &lt;url&gt;">Добавить remote</button>
       <pre class="hub-log" id="pg-remote-log" hidden></pre>
     </div>
   </section>
@@ -128,13 +128,13 @@ if ($project === null): ?>
       <label class="pg-ops-filter"><input type="checkbox" id="pg-commit-gitid" disabled> nickname из GitID (нет сессии)</label>
       <input type="text" id="pg-commit-name" maxlength="100" placeholder="Имя автора (пусто = gitconfig)">
       <input type="text" id="pg-commit-email" maxlength="200" placeholder="Email автора (пусто = gitconfig)">
-      <button type="button" class="btn btn--primary" id="pg-commit-do">Закоммитить</button>
+      <button type="button" class="btn btn--primary" id="pg-commit-do" title="git add (все или выбранные) + git commit -m">Закоммитить</button>
       <pre class="hub-log" id="pg-commit-log" hidden></pre>
       <h3 class="action-group-title">Git notes</h3>
       <input type="text" id="pg-note-sha" maxlength="40" placeholder="sha коммита">
       <textarea id="pg-note-msg" rows="2" maxlength="2000" placeholder="Текст notes"></textarea>
-      <button type="button" class="btn" id="pg-note-add">Добавить notes</button>
-      <button type="button" class="btn" id="pg-note-show">Показать notes</button>
+      <button type="button" class="btn" id="pg-note-add" title="git notes add -f на SHA коммита">Добавить notes</button>
+      <button type="button" class="btn" id="pg-note-show" title="git notes show для SHA">Показать notes</button>
       <pre class="hub-log" id="pg-note-out" hidden></pre>
     </div>
   </section>
@@ -142,8 +142,8 @@ if ($project === null): ?>
     <div class="pg-form">
       <div id="pg-branch-list"></div>
       <input type="text" id="pg-branch-name" maxlength="100" placeholder="Имя новой ветки">
-      <button type="button" class="btn" id="pg-branch-create">Создать ветку</button>
-      <button type="button" class="btn" id="pg-branch-refresh">Обновить список</button>
+      <button type="button" class="btn" id="pg-branch-create" title="git branch &lt;имя&gt;">Создать ветку</button>
+      <button type="button" class="btn" id="pg-branch-refresh" title="Обновить список веток">Обновить список</button>
       <pre class="hub-log" id="pg-branch-log" hidden></pre>
     </div>
   </section>
@@ -153,8 +153,8 @@ if ($project === null): ?>
       <input type="text" id="pg-tag-name" maxlength="100" placeholder="Имя тега (1.2.3)">
       <input type="text" id="pg-tag-msg" maxlength="2000" placeholder="Сообщение аннотации">
       <label class="pg-ops-filter"><input type="checkbox" id="pg-tag-publish" checked> сразу опубликовать на все remote</label>
-      <button type="button" class="btn" id="pg-tag-create">Создать аннотированный тег</button>
-      <button type="button" class="btn" id="pg-tag-refresh">Обновить список</button>
+      <button type="button" class="btn" id="pg-tag-create" title="git tag -a &lt;имя&gt; -m &lt;сообщение&gt;">Создать аннотированный тег</button>
+      <button type="button" class="btn" id="pg-tag-refresh" title="Обновить список тегов">Обновить список</button>
       <pre class="hub-log" id="pg-tag-log" hidden></pre>
     </div>
   </section>
@@ -163,8 +163,8 @@ if ($project === null): ?>
       <h3 class="action-group-title">Diff между коммитами</h3>
       <input type="text" id="pg-diff-from" maxlength="40" placeholder="SHA from">
       <input type="text" id="pg-diff-to" maxlength="40" placeholder="SHA to">
-      <button type="button" class="btn" id="pg-diff-show">Показать diff</button>
-      <button type="button" class="btn" id="pg-diff-wt">Diff рабочего дерева</button>
+      <button type="button" class="btn" id="pg-diff-show" title="git diff &lt;from&gt; &lt;to&gt;">Показать diff</button>
+      <button type="button" class="btn" id="pg-diff-wt" title="git diff HEAD: незакоммиченные изменения">Diff рабочего дерева</button>
       <pre class="hub-log" id="pg-diff-out" hidden></pre>
     </div>
   </section>
@@ -172,16 +172,16 @@ if ($project === null): ?>
     <div class="pg-form">
       <h3 class="action-group-title">Откат на коммит</h3>
       <input type="text" id="pg-rb-sha" maxlength="40" placeholder="SHA коммита">
-      <button type="button" class="btn" id="pg-rb-soft">reset --soft</button>
-      <button type="button" class="btn" id="pg-rb-mixed">reset --mixed</button>
-      <button type="button" class="btn btn--danger" id="pg-rb-hard">reset --hard</button>
-      <button type="button" class="btn" id="pg-rb-revert">revert (новый коммит)</button>
-      <button type="button" class="btn" id="pg-rb-cherry">cherry-pick</button>
+      <button type="button" class="btn" id="pg-rb-soft" title="reset --soft: SHA в индекс, файлы и рабочий каталог сохранены">reset --soft</button>
+      <button type="button" class="btn" id="pg-rb-mixed" title="reset --mixed: сброс индекса до SHA, изменения остаются в рабочем каталоге">reset --mixed</button>
+      <button type="button" class="btn btn--danger" id="pg-rb-hard" title="ОПАСНО: уничтожает незакоммиченные изменения; требует YES">reset --hard</button>
+      <button type="button" class="btn" id="pg-rb-revert" title="git revert: отмена коммита созданием нового">revert (новый коммит)</button>
+      <button type="button" class="btn" id="pg-rb-cherry" title="git cherry-pick: перенос коммита в текущую ветку">cherry-pick</button>
       <pre class="hub-log" id="pg-rb-log" hidden></pre>
       <h3 class="action-group-title">Stash</h3>
       <div id="pg-stash-list"></div>
       <input type="text" id="pg-stash-msg" maxlength="500" placeholder="Сообщение stash">
-      <button type="button" class="btn" id="pg-stash-save">Сохранить (stash push)</button>
+      <button type="button" class="btn" id="pg-stash-save" title="git stash push -m &lt;сообщение&gt;">Сохранить (stash push)</button>
       <pre class="hub-log" id="pg-stash-log" hidden></pre>
     </div>
   </section>
@@ -200,7 +200,7 @@ if ($project === null): ?>
       <input type="text" id="pg-cmt-ns" maxlength="100" placeholder="Namespace (App)">
       <input type="text" id="pg-cmt-desc" maxlength="500" placeholder="Описание">
       <label class="pg-ops-filter"><input type="checkbox" id="pg-cmt-overwrite"> перезаписать существующий composer.json</label>
-      <button type="button" class="btn btn--primary" id="pg-cmt-create">Создать composer.json</button>
+      <button type="button" class="btn btn--primary" id="pg-cmt-create" title="Создать composer.json из шаблона; перезапись требует галочки и YES">Создать composer.json</button>
       <pre class="hub-log" id="pg-cmt-out" hidden></pre>
     </div>
   </section>
