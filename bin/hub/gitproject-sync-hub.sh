@@ -162,6 +162,7 @@ main() {
 
     # --- Коммит и push ветки ---
     local branch_fail=0
+    local push_err=""
     if [ -n "$(git status --porcelain)" ]; then
         print_info "    Коммит локальных изменений..."
         git add -A
@@ -206,11 +207,12 @@ main() {
             print_success "    ✓ УСПЕХ: hub/$branch -> $remote"
             success=$((success + 1))
         else
-            if git push "$remote" "$branch" 2>/dev/null; then
+            if push_err="$(git push "$remote" "$branch" 2>&1 >/dev/null)"; then
                 print_success "    ✓ УСПЕХ: hub/$branch -> $remote"
                 success=$((success + 1))
             else
                 print_error "    ✗ Ошибка push на $remote"
+                printf '%s\n' "$push_err" | tail -n 3 | sed 's/^/      /' >&2
                 fail=$((fail + 1))
             fi
         fi
