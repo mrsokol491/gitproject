@@ -215,6 +215,7 @@ if ($project === null): ?>
       <input type="text" id="pg-lic-author" maxlength="200" placeholder="Автор (Copyright (c) YEAR AUTHOR)" hidden>
       <input type="text" id="pg-lic-year" maxlength="4" placeholder="Год (пусто = текущий)" hidden>
       <label class="pg-ops-filter"><input type="checkbox" id="pg-lic-overwrite"> перезаписать существующий LICENSE</label>
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-lic-publish" checked> сразу опубликовать на все remote</label>
       <button type="button" class="btn btn--primary" id="pg-lic-create">Создать LICENSE</button>
       <pre class="hub-log" id="pg-lic-out" hidden></pre>
     </div>

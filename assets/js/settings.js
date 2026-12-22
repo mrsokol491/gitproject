@@ -112,3 +112,21 @@ if (root) {
   loadStatus(false);
   loadBackups();
 }
+
+// --- вкладки «Настройки» ---
+(() => {
+  const nav = document.getElementById('settings-tabs');
+  if (!nav) return;
+  const tabs = Array.from(nav.querySelectorAll('.pg-tab-btn'));
+  const panels = Array.from(document.querySelectorAll('.ws-settings .pg-tab'));
+  const show = (targetId) => {
+    panels.forEach((p) => { p.hidden = (p.id !== targetId); });
+    tabs.forEach((b) => { b.setAttribute('aria-selected', b.dataset.target === targetId ? 'true' : 'false'); });
+  };
+  nav.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.pg-tab-btn');
+    if (btn && btn.dataset.target) show(btn.dataset.target);
+  });
+  const first = tabs.find((b) => b.dataset.target);
+  if (first) show(first.dataset.target);
+})();

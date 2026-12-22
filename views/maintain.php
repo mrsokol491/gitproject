@@ -9,7 +9,16 @@ use App\Support\Url;
     Мейнтейнерские функции для репозитория самого хаба. Доступно только мейнтейнеру при включённом «Режиме разработчика».
   </p>
 
-  <section id="maintain-sync" class="ws-settings-section" style="margin-bottom:2rem;"
+  <nav class="pg-tabs" id="maintain-tabs" role="tablist" aria-label="Разделы обслуживания">
+    <button type="button" class="pg-tab-btn" data-target="maintain-sync" role="tab" aria-selected="true">Синхронизация</button>
+    <button type="button" class="pg-tab-btn" data-target="maintain-publish" role="tab" aria-selected="false">Публикация</button>
+    <button type="button" class="pg-tab-btn" data-target="maintain-tags-sec" role="tab" aria-selected="false">Теги</button>
+    <button type="button" class="pg-tab-btn" data-target="maintain-notes-sec" role="tab" aria-selected="false">Заметки</button>
+    <button type="button" class="pg-tab-btn" data-target="maintain-remotes-sec" role="tab" aria-selected="false">Remote'ы</button>
+    <button type="button" class="pg-tab-btn" data-target="maintain-actions-sec" role="tab" aria-selected="false">Мейнтейнер</button>
+  </nav>
+
+  <section id="maintain-sync" class="ws-settings-section pg-tab" role="tabpanel" style="margin-bottom:2rem;"
            data-api-status="<?= htmlspecialchars(Url::to('/api/maintain_git.php?action=status')) ?>"
            data-api-actions="<?= htmlspecialchars(Url::to('/api/maintain_actions.php')) ?>">
     <h2>Синхронизация хаба</h2>
@@ -17,6 +26,16 @@ use App\Support\Url;
     <div style="margin:.75rem 0;display:flex;gap:.5rem;flex-wrap:wrap;">
       <button type="button" id="maintain-refresh" class="btn btn--ghost">🔄 Проверить статус</button>
       <button type="button" id="maintain-fetch" class="btn btn--ghost">📥 Fetch (все remote)</button>
+    </div>
+    <div id="maintain-status" style="color:#8a93a3;">Загрузка…</div>
+    <div id="maintain-remotes" style="margin-top:.75rem;"></div>
+
+  </section>
+
+  <section id="maintain-publish" class="ws-settings-section pg-tab" role="tabpanel" hidden style="margin-bottom:2rem;">
+    <h2>Публикация хаба</h2>
+    <p class="ws-desc" style="color:#8a93a3;">Коммит локальных изменений и публикация во все remote.</p>
+    <div style="margin:.75rem 0;display:flex;gap:.5rem;flex-wrap:wrap;">
       <button type="button" id="maintain-multi-push" class="btn btn--primary">🚀 Опубликовать во все remote</button>
     </div>
     <textarea id="maintain-multi-push-message" rows="2" maxlength="2000"
@@ -24,9 +43,10 @@ use App\Support\Url;
               style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;width:100%;font-family:monospace;margin:.5rem 0;"></textarea>
     <div id="maintain-job" style="margin:.5rem 0;color:#8a93a3;"></div>
     <pre id="maintain-job-log" style="background:#111;color:#ddd;padding:.5rem;border-radius:4px;max-height:20rem;overflow:auto;font-size:.85em;" hidden></pre>
-    <div id="maintain-status" style="color:#8a93a3;">Загрузка…</div>
-    <div id="maintain-remotes" style="margin-top:.75rem;"></div>
-
+  </section>
+  <section id="maintain-tags-sec" class="ws-settings-section pg-tab" role="tabpanel" hidden style="margin-bottom:2rem;">
+    <h2>Теги</h2>
+    <p class="ws-desc" style="color:#8a93a3;">Создание аннотированных тегов и просмотр последних.</p>
     <h3 style="margin-top:1.5rem;">Создать тег</h3>
     <form id="maintain-tag-create" style="display:flex;flex-direction:column;gap:.5rem;margin-bottom:1rem;">
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
@@ -41,13 +61,16 @@ use App\Support\Url;
 
     <h3 style="margin-top:1.5rem;">Теги (последние 30)</h3>
     <div id="maintain-tags"></div>
-    <h3 style="margin-top:1rem;">Последние коммиты</h3>
-    <div id="maintain-commits"></div>
+  </section>
+
+  <section id="maintain-actions-sec" class="ws-settings-section pg-tab" role="tabpanel" hidden style="margin-bottom:2rem;">
+    <h2>Действия мейнтейнера</h2>
+    <p class="ws-desc" style="color:#8a93a3;">Последние операции из лога maintain-actions.log.</p>
     <h3 style="margin-top:1rem;">Последние действия мейнтейнера</h3>
     <div id="maintain-actions"></div>
   </section>
 
-  <section id="maintain-notes-sec" class="ws-settings-section" style="margin-bottom:2rem;">
+  <section id="maintain-notes-sec" class="ws-settings-section pg-tab" role="tabpanel" hidden style="margin-bottom:2rem;">
     <h2>Заметки к коммитам (git notes)</h2>
     <p class="ws-desc" style="color:#8a93a3;">
       Заметка — отдельное текстовое сообщение, привязанное к коммиту (refs/notes/commits).
@@ -74,7 +97,7 @@ use App\Support\Url;
     <h3 style="margin-top:1rem;">Коммиты и заметки (последние 30)</h3>
     <div id="maintain-notes-list" style="color:#8a93a3;">Загрузка…</div>
   </section>
-  <section id="maintain-remotes-sec" class="ws-settings-section" style="margin-bottom:2rem;">
+  <section id="maintain-remotes-sec" class="ws-settings-section pg-tab" role="tabpanel" hidden style="margin-bottom:2rem;">
     <h2>Remote'ы хаба</h2>
     <p class="ws-desc" style="color:#8a93a3;">
       Добавление, удаление и изменение URL remote'ов локального репозитория хаба.
@@ -97,6 +120,5 @@ use App\Support\Url;
     </p>
   </section>
 
-  <p><a href="<?= htmlspecialchars(Url::to('/?view=settings')) ?>">Назад в настройки</a></p>
 </div>
-<script type="module" src="<?= htmlspecialchars(Url::to('/assets/js/maintain.js')) ?>?v=3"></script>
+<script type="module" src="<?= htmlspecialchars(Url::to('/assets/js/maintain.js')) ?>?v=5"></script>

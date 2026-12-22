@@ -575,7 +575,14 @@ if ($action === 'license_templates') {
 if ($action === 'license_status') {
     $target = GitOps::repoPath($slug) . '/LICENSE';
     $exists = is_file($target);
-    respond(true, ['exists' => $exists, 'path' => 'LICENSE', 'bytes' => $exists ? (int) filesize($target) : 0]);
+    $un = GitOps::run($slug, ['config', '--get', 'user.name']);
+    $defaultAuthor = trim((string) ($un['stdout'] ?? ''));
+    respond(true, [
+        'exists' => $exists,
+        'path' => 'LICENSE',
+        'bytes' => $exists ? (int) filesize($target) : 0,
+        'default_author' => $defaultAuthor,
+    ]);
 }
 
 if ($action === 'license_create') {
@@ -599,16 +606,22 @@ if ($action === 'license_create') {
         if ($author === '' || mb_strlen($author) > 200 || preg_match('/[\r\n]/', $author) === 1) {
             respond(false, ['error' => 'Укажите автора (до 200 символов, без переводов строк)'], 'validation');
         }
-    } else {
-        $author = '';
+    } elseif ($author !== '' && (mb_strlen($author) > 200 || preg_match('/[\r\n]/', $author) === 1)) {
+        respond(false, ['error' => 'Некорректный автор'], 'validation');
     }
     if ($reqYear) {
         if ($year === '') { $year = date('Y'); }
         if (preg_match('/^\d{4}$/', $year) !== 1) {
             respond(false, ['error' => 'Год должен быть 4 цифрами'], 'validation');
         }
-    } else {
-        $year = '';
+    } elseif ($year !== '' && preg_match('/^\d{4}$/', $year) !== 1) {
+        respond(false, ['error' => 'Год должен быть 4 цифрами'], 'validation');
+    }
+    // Для Apache/GPL поля необязательны, но если пусты — подставляем дефолты,
+    // чтобы в тексте не оставались [yyyy]/[name of copyright owner].
+    if (in_array($tpl, ['apache-2.0', 'gpl-3.0'], true)) {
+        if ($author === '') { $author = 'Project authors'; }
+        if ($year === '') { $year = date('Y'); }
     }
     $target = GitOps::repoPath($slug) . '/LICENSE';
     $existed = is_file($target);
@@ -620,8 +633,16 @@ if ($action === 'license_create') {
     }
     $content = (string) file_get_contents($txtFile);
     $subs = [];
-    if ($reqYear) { $subs['{{YEAR}}'] = $year; }
-    if ($reqAuthor) { $subs['{{AUTHOR}}'] = $author; }
+    if ($year !== '') {
+        $subs['{{YEAR}}'] = $year;
+        $subs['[yyyy]'] = $year;
+        $subs['<year>'] = $year;
+    }
+    if ($author !== '') {
+        $subs['{{AUTHOR}}'] = $author;
+        $subs['[name of copyright owner]'] = $author;
+        $subs['<name of author>'] = $author;
+    }
     if ($subs !== []) { $content = strtr($content, $subs); }
     $tmp = tempnam(dirname($target), 'lic');
     if ($tmp === false || file_put_contents($tmp, $content, LOCK_EX) === false || !rename($tmp, $target)) {
@@ -638,12 +659,18 @@ if ($action === 'license_create') {
         respond(false, ['error' => 'git add LICENSE: ' . trim((string) ($add['stderr'] ?? ''))], 'git_error');
     }
     $commitMsg = ($existed ? 'update' : 'add') . ' LICENSE (' . $spdx . ')';
-    $commit = GitOps::run($slug, ['commit', '-m', $commitMsg]);
-    $committed = !empty($commit['ok']);
-    if (!$committed) {
-        $err = trim((string) ($commit['stderr'] ?? ''));
-        if (stripos($err, 'nothing to commit') === false && stripos($err, 'nothing added') === false) {
-            respond(false, ['error' => 'git commit: ' . $err], 'git_error');
+    $committed = false;
+    $st = GitOps::run($slug, ['status', '--porcelain', '--', 'LICENSE']);
+    $hasChanges = trim((string) ($st['stdout'] ?? '')) !== '';
+    if ($hasChanges) {
+        $commit = GitOps::run($slug, ['commit', '-m', $commitMsg]);
+        $committed = !empty($commit['ok']);
+        if (!$committed) {
+            $err = trim((string) ($commit['stderr'] ?? '') . "\n" . (string) ($commit['stdout'] ?? ''));
+            if (stripos($err, 'nothing to commit') === false && stripos($err, 'nothing added') === false) {
+                respond(false, ['error' => 'git commit: ' . $err], 'git_error');
+            }
+            $committed = true; // nothing to commit — считаем, что уже зафиксировано
         }
     }
     GitOps::appendLog($slug, [

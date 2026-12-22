@@ -293,6 +293,10 @@ async function loadLicenseBlock() {
     statusEl.textContent = stR.data.exists
       ? 'LICENSE: есть (' + stR.data.bytes + ' байт)'
       : 'LICENSE: нет';
+    const authorEl = $('pg-lic-author');
+    if (authorEl && !authorEl.value && stR.data.default_author) {
+      authorEl.value = stR.data.default_author;
+    }
   } else {
     statusEl.textContent = 'LICENSE: статус неизвестен';
   }
@@ -306,8 +310,10 @@ function updateLicenseFields() {
   const t = (window.__licTemplates || []).find(x => x.id === sel.value);
   if (!t) { desc.textContent = ''; author.hidden = true; year.hidden = true; return; }
   desc.textContent = t.description || '';
-  author.hidden = !t.requires_author;
-  year.hidden = !t.requires_year;
+  author.hidden = false;
+  year.hidden = false;
+  author.placeholder = t.requires_author ? 'Автор (обязательно)' : 'Автор (необязательно; для Apache/GPL подставится)';
+  year.placeholder = t.requires_year ? 'Год (обязательно; пусто = текущий)' : 'Год (необязательно; пусто = текущий)';
 }
 $('pg-lic-tpl')?.addEventListener('change', updateLicenseFields);
 $('pg-lic-create')?.addEventListener('click', async () => {
@@ -327,7 +333,12 @@ $('pg-lic-create')?.addEventListener('click', async () => {
   }
   const r = await gjPost('license_create', body);
   logTo('pg-lic-out', r);
-  if (r && r.ok) { await loadLicenseBlock(); }
+  if (r && r.ok) {
+    await loadLicenseBlock();
+    if ($('pg-lic-publish')?.checked) {
+      await publishAllToLog('pg-lic-out');
+    }
+  }
 });
 loadLicenseBlock();
 (async () => {

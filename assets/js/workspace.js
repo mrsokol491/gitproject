@@ -203,7 +203,7 @@ if (view === 'home') {
 }
 
 // === ВИД: HOSTS ================================================================
-if (view === 'hosts') {
+if (view === 'hosts' || view === 'settings') {
   let hostCsrf = '';
   const hostsLoad = async () => {
     const tbody = document.querySelector('#hosts-table tbody');

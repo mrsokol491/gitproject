@@ -5,7 +5,6 @@ if (root) {
   const statusEl = document.getElementById('maintain-status');
   const remotesEl = document.getElementById('maintain-remotes');
   const tagsEl = document.getElementById('maintain-tags');
-  const commitsEl = document.getElementById('maintain-commits');
   const actionsEl = document.getElementById('maintain-actions');
   const refreshBtn = document.getElementById('maintain-refresh');
   const fetchBtn = document.getElementById('maintain-fetch');
@@ -212,13 +211,6 @@ if (root) {
       return row;
     }, 'Тегов нет');
 
-    renderList(commitsEl, d.commits, c => {
-      const div = el('div', (c.sha || '') + ' ' + (c.date || '') + ' ' + (c.subject || ''));
-      div.style.fontSize = '.9em';
-      div.style.color = '#bbb';
-      div.style.padding = '2px 0';
-      return div;
-    }, 'Коммитов нет');
 
     renderList(actionsEl, d.actions, a => {
       const div = el('div', a);
@@ -557,5 +549,32 @@ if (root) {
       }
     });
   }
+  window.__maintainLoadNotes = loadNotes;
   loadStatus();
 }
+
+// --- вкладки «Обслуживание хаба» ---
+(() => {
+  const nav = document.getElementById('maintain-tabs');
+  if (!nav) return;
+  const tabs = Array.from(nav.querySelectorAll('.pg-tab-btn'));
+  const panels = Array.from(document.querySelectorAll('.ws-maintain .pg-tab'));
+  const show = (targetId) => {
+    panels.forEach((p) => { p.hidden = (p.id !== targetId); });
+    tabs.forEach((b) => { b.setAttribute('aria-selected', b.dataset.target === targetId ? 'true' : 'false'); });
+  };
+  let notesLoaded = false;
+  const activate = (targetId) => {
+    show(targetId);
+    if (targetId === 'maintain-notes-sec' && !notesLoaded) {
+      notesLoaded = true;
+      if (typeof window.__maintainLoadNotes === 'function') { window.__maintainLoadNotes(); }
+    }
+  };
+  nav.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.pg-tab-btn');
+    if (btn && btn.dataset.target) activate(btn.dataset.target);
+  });
+  const first = tabs.find((b) => b.dataset.target);
+  if (first) activate(first.dataset.target);
+})();
