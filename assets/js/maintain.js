@@ -235,8 +235,23 @@ if (root) {
     e.preventDefault();
     const name = document.getElementById('tag-name').value.trim();
     const message = document.getElementById('tag-message').value.trim();
-    if (!name || !message) { showJob('Заполните имя и сообщение', true); return; }
+    if (!name) { showJob('Заполните имя тега', true); return; }
     doTagCreate(name, message);
+  });
+  const tagAutofillBtn = document.getElementById('tag-autofill');
+  if (tagAutofillBtn) tagAutofillBtn.addEventListener('click', async () => {
+    const name = document.getElementById('tag-name').value.trim();
+    if (!name) { showJob('Сначала укажите имя тега', true); return; }
+    try {
+      const { res, data } = await postAction({ action: 'tag_preview', name });
+      if (res.ok && data && data.message) {
+        document.getElementById('tag-message').value = data.message;
+      } else {
+        showJob('Не удалось сгенерировать: ' + ((data && data.error) || 'ошибка'), true);
+      }
+    } catch (err) {
+      showJob('Ошибка: ' + err.message, true);
+    }
   });
 
   function renderRemotesManage(remotes) {

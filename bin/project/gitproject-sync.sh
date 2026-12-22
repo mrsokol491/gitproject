@@ -62,11 +62,11 @@ cleanup_stale_remotes() {
         host_url="$(jq -r --arg id "$remote_name" '.[$id].url_template // empty' "$hosts_json" 2>/dev/null)"
         [ -z "$host_url" ] && continue
 
-        # Получаем owner из .env
-        local owner_var="${remote_name^^}_PROJECT_USER"
-        local owner
-        owner="$(sed -n "s/^${owner_var}=//p" "$env_file" 2>/dev/null | tail -n 1 | tr -d '\r')"
-        [ -z "$owner" ] && owner="sokol491"
+        # Получаем owner из .env (без дефолта; если пусто — remote не трогаем)
+        local prefix owner
+        prefix="$(printf '%s' "$remote_name" | tr '[:lower:]' '[:upper:]')"
+        owner="$(env_get_host_user "$prefix")"
+        [ -z "$owner" ] && continue
 
         # Формируем URL
         local url="${host_url//\{owner\}/$owner}"
@@ -145,36 +145,40 @@ align_one_remote() {
 ensure_project_remotes_from_env() {
     local repo="$1" slug="$2"
     local added=0 norepo=0
-    local env_file="$HUB_ROOT/.env"
     local hosts_json="$HUB_ROOT/config/hosts.json"
 
-    while IFS='=' read -r key value; do
-        [[ "$key" =~ ^#.*$ || -z "$key" ]] && continue
-        if [[ "$key" =~ ^([A-Z_]+)_PROJECT_TOKEN=(.+)$ ]]; then
-            local prefix="${BASH_REMATCH[1]}" token="${BASH_REMATCH[2]}"
-            [[ "$token" == "placeholder" || -z "$token" ]] && continue
-            local host_id remote_name url_template owner_var owner url
-            host_id="$(echo "$prefix" | tr '[:upper:]' '[:lower:]' | sed 's/_$//')"
-            remote_name="$host_id"
-            git -C "$repo" remote get-url "$remote_name" >/dev/null 2>&1 && continue
-            url_template="$(jq -r --arg id "$host_id" '.[$id].url_template // empty' "$hosts_json" 2>/dev/null)"
-            [ -z "$url_template" ] && continue
-            owner_var="${prefix}_PROJECT_USER"
-            owner="$(sed -n "s/^${owner_var}=//p" "$env_file" 2>/dev/null | tail -n 1 | tr -d '\r')"
-            [ -z "$owner" ] && owner="sokol491"
-            url="${url_template//\{owner\}/$owner}"
-            url="${url//\{slug\}/$slug}"
-            # Репозиторий существует? Probe до добавления remote, без интерактива
-            if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true timeout 6 \
-                 git ls-remote --heads "$url" >/dev/null 2>&1; then
-                ((norepo++))
-                continue
-            fi
-            if git -C "$repo" remote add "$remote_name" "$url" 2>/dev/null; then
-                ((added++))
-            fi
+    [ -f "$hosts_json" ] || return 0
+
+    while IFS='|' read -r host_id prefix; do
+        [ -n "$host_id" ] || continue
+        [ -z "$prefix" ] && prefix="$(printf '%s' "$host_id" | tr '[:lower:]' '[:upper:]')"
+
+        local token
+        token="$(env_get_host_token "$prefix")"
+        [ -z "$token" ] && continue
+
+        local remote_name="$host_id"
+        git -C "$repo" remote get-url "$remote_name" >/dev/null 2>&1 && continue
+
+        local url_template owner url
+        url_template="$(jq -r --arg id "$host_id" '.[$id].url_template // empty' "$hosts_json" 2>/dev/null)"
+        [ -z "$url_template" ] && continue
+
+        owner="$(env_get_host_user "$prefix")"
+        [ -z "$owner" ] && continue
+
+        url="${url_template//\{owner\}/$owner}"
+        url="${url//\{slug\}/$slug}"
+
+        if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true timeout 6 \
+             git ls-remote --heads "$url" >/dev/null 2>&1; then
+            ((norepo++))
+            continue
         fi
-    done < "$env_file"
+        if git -C "$repo" remote add "$remote_name" "$url" 2>/dev/null; then
+            ((added++))
+        fi
+    done < <(jq -r 'to_entries[] | "\(.key)|\(.value.env_prefix // "")"' "$hosts_json" 2>/dev/null)
 
     if [ $added -gt 0 ]; then
         print_success "    ✓ remote: +$added (без репозитория: $norepo)"

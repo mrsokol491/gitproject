@@ -49,6 +49,15 @@ function remoteExists(string $root, string $name): bool {
     [$rc] = gitCmd($root, ['remote', 'get-url', $name]);
     return $rc === 0;
 }
+function tagAutoMessage(string $root, string $tag): string {
+    $script = $root . '/bin/hub/gitproject-tag-message.sh';
+    if (!is_file($script)) { return ''; }
+    $cmd = 'bash ' . escapeshellarg($script) . ' ' . escapeshellarg($tag) . ' 2>/dev/null';
+    $out = []; $rc = 0;
+    exec($cmd, $out, $rc);
+    if ($rc !== 0) { return ''; }
+    return trim(implode("\n", $out));
+}
 
 $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $action = (string) ($_GET['action'] ?? $_POST['action'] ?? '');
@@ -130,6 +139,15 @@ if ($action === 'job_status') {
     out(['id' => $id, 'done' => $done, 'log' => $log]);
 }
 
+// ---------- tag_preview ----------
+if ($action === 'tag_preview') {
+    $name = trim((string) ($_POST['name'] ?? $_GET['name'] ?? ''));
+    if ($name === '') err('Не указано имя тега', 'NO_NAME', 400);
+    if (preg_match('/^[a-zA-Z0-9._-]{1,64}$/', $name) !== 1) err('Некорректное имя тега', 'BAD_NAME', 400);
+    $msg = tagAutoMessage($hubRoot, $name);
+    if ($msg === '') err('Не удалось сгенерировать сообщение', 'PREVIEW_FAILED', 500);
+    out(['name' => $name, 'message' => $msg]);
+}
 // ---------- tag_create ----------
 if ($action === 'tag_create') {
     if ($method !== 'POST') err('Method Not Allowed', 'METHOD', 405);
@@ -137,7 +155,10 @@ if ($action === 'tag_create') {
     $message = trim((string) ($_POST['message'] ?? ''));
     if ($name === '') err('Не указано имя тега', 'NO_NAME', 400);
     if (preg_match('/^[a-zA-Z0-9._-]{1,64}$/', $name) !== 1) err('Некорректное имя тега (a-z0-9._- до 64)', 'BAD_NAME', 400);
-    if ($message === '') err('Не указано сообщение тега', 'NO_MESSAGE', 400);
+    if ($message === '') {
+        $message = tagAutoMessage($hubRoot, $name);
+        if ($message === '') err('Не указано сообщение тега и не удалось сгенерировать', 'NO_MESSAGE', 400);
+    }
     [$rcT] = gitCmd($hubRoot, ['rev-parse', '-q', '--verify', 'refs/tags/' . $name]);
     if ($rcT === 0) err('Тег уже существует: ' . $name, 'TAG_EXISTS', 409);
     [$rc, $log] = gitCmd($hubRoot, ['tag', '-a', $name, '-m', $message], 10);

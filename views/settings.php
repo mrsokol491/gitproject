@@ -75,6 +75,6 @@ $currentUrl = Url::to('/?view=settings');
     </div>
   </section>
 
-  <p><a href="<?= htmlspecialchars(Url::to('/?view=home')) ?>">← Назад на главную</a></p>
+  <p><a href="<?= htmlspecialchars(Url::to('/?view=home')) ?>">Назад на главную</a></p>
 </div>
 <script type="module" src="<?= htmlspecialchars(Url::to('/assets/js/settings.js')) ?>?v=1"></script>

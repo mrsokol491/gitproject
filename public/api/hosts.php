@@ -85,14 +85,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $newLines = [];
     $existingKeys = [];
 
-    if ($scope === 'HUB' || $scope === 'BOTH') {
-        $existingKeys[] = "{$prefix}_HUB_USER";
-        $existingKeys[] = "{$prefix}_HUB_TOKEN";
-    }
-    if ($scope === 'PROJECT' || $scope === 'BOTH') {
-        $existingKeys[] = "{$prefix}_PROJECT_USER";
-        $existingKeys[] = "{$prefix}_PROJECT_TOKEN";
-    }
+    // Унификация: единая пара {PREFIX}_USER / {PREFIX}_TOKEN.
+    // Старые {PREFIX}_HUB_* / {PREFIX}_PROJECT_* не перезаписываются (остаются как fallback).
+    $existingKeys[] = "{$prefix}_USER";
+    $existingKeys[] = "{$prefix}_TOKEN";
 
     foreach ($lines as $line) {
         $skip = false;
@@ -108,19 +104,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $timestamp = date('Y-m-d');
-    $scopesToAdd = [];
-    if ($scope === 'BOTH') {
-        $scopesToAdd = ['HUB', 'PROJECT'];
-    } else {
-        $scopesToAdd = [$scope];
-    }
-
-    foreach ($scopesToAdd as $s) {
-        $newLines[] = "";
-        $newLines[] = "# {$s} токены для {$domain} (добавлено {$timestamp})";
-        $newLines[] = "{$prefix}_{$s}_USER={$user}";
-        $newLines[] = "{$prefix}_{$s}_TOKEN={$token}";
-    }
+    // Унификация: пишем единые {PREFIX}_USER / {PREFIX}_TOKEN.
+    // $scope (HUB/PROJECT/BOTH) оставлен для обратной совместимости на входе, при записи не используется.
+    $newLines[] = "";
+    $newLines[] = "# токены для {$domain} (добавлено {$timestamp})";
+    $newLines[] = "{$prefix}_USER={$user}";
+    $newLines[] = "{$prefix}_TOKEN={$token}";
 
     file_put_contents($envFile, implode("\n", $newLines) . "\n");
 
@@ -168,15 +157,14 @@ $envContent = file_get_contents($envFile);
 $result = [];
 foreach ($hosts as $id => $config) {
     $prefix = $config['env_prefix'] ?? strtoupper($id);
-    $hasHubToken = (bool) preg_match("/^{$prefix}_HUB_TOKEN=(?!placeholder$).+/m", $envContent);
-    $hasProjectToken = (bool) preg_match("/^{$prefix}_PROJECT_TOKEN=(?!placeholder$).+/m", $envContent);
+    $hasToken = (bool) preg_match("/^{$prefix}_(?:TOKEN|PROJECT_TOKEN|HUB_TOKEN)=(?!placeholder$).+/m", $envContent);
     
     $result[] = [
         'id' => $id,
         'host' => $config['host'] ?? 'unknown',
         'status' => $config['status'] ?? 'unknown',
         'registry' => $config['registry'] ?? 'unknown',
-        'configured' => $hasHubToken || $hasProjectToken,
+        'configured' => $hasToken,
     ];
 }
 

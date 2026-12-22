@@ -41,17 +41,12 @@ export GIT_ASKPASS=/bin/true
 # Хосты с настроенными токенами (не placeholder)
 # ============================================================================
 configured_hosts() {
-    local env_content
-    env_content="$(cat "$ENV_FILE")"
     local -a result=()
-    while IFS= read -r line; do
-        [[ "$line" =~ ^([A-Z_]+)_HUB_TOKEN=(.+)$ ]] || continue
-        local prefix="${BASH_REMATCH[1]}" token="${BASH_REMATCH[2]}"
-        [[ "$token" == "placeholder" || -z "$token" ]] && continue
-        local host_id
-        host_id="$(echo "$prefix" | tr '[:upper:]' '[:lower:]' | sed 's/_$//')"
-        result+=("$host_id")
-    done <<< "$env_content"
+    while IFS='|' read -r host_id prefix; do
+        [ -n "$host_id" ] || continue
+        [ -z "$prefix" ] && prefix="$(printf '%s' "$host_id" | tr '[:lower:]' '[:upper:]')"
+        [ -n "$(env_get_host_token "$prefix")" ] && result+=("$host_id")
+    done < <(jq -r 'to_entries[] | "\(.key)|\(.value.env_prefix // "")"' "$HOSTS_JSON" 2>/dev/null)
     printf '%s\n' "${result[@]}" | sort -u
 }
 
@@ -60,12 +55,13 @@ configured_hosts() {
 # ============================================================================
 repo_url_for() {
     local host_id="$1" slug="$2"
-    local url_template owner_var owner
+    local url_template prefix owner
     url_template="$(jq -r --arg id "$host_id" '.[$id].url_template // empty' "$HOSTS_JSON" 2>/dev/null)"
     [ -z "$url_template" ] && return 1
-    owner_var="$(echo "$host_id" | tr '[:lower:]' '[:upper:]')_HUB_USER"
-    owner="$(sed -n "s/^${owner_var}=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '\r')"
-    [ -z "$owner" ] && owner="sokol491"
+    prefix="$(jq -r --arg id "$host_id" '.[$id].env_prefix // empty' "$HOSTS_JSON" 2>/dev/null)"
+    [ -z "$prefix" ] && prefix="$(printf '%s' "$host_id" | tr '[:lower:]' '[:upper:]')"
+    owner="$(env_get_host_user "$prefix")"
+    [ -z "$owner" ] && return 1
     local url="${url_template//\{owner\}/$owner}"
     url="${url//\{slug\}/$slug}"
     echo "$url"

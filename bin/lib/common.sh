@@ -57,6 +57,35 @@ load_env() {
     fi
 }
 
+# --- Унифицированное чтение USER/TOKEN хоста (fallback) ----------------------
+# Порядок: <PREFIX>_USER -> <PREFIX>_PROJECT_USER -> <PREFIX>_HUB_USER
+#          <PREFIX>_TOKEN -> <PREFIX>_PROJECT_TOKEN -> <PREFIX>_HUB_TOKEN
+# "placeholder" и пустое значение трактуются как отсутствие значения.
+env_get_host_user() {
+    local prefix="$1" val
+    [ -n "$prefix" ] || return 0
+    [ -f "$ENV_FILE" ] || return 0
+    for suffix in USER PROJECT_USER HUB_USER; do
+        val="$(sed -n "s/^${prefix}_${suffix}=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '\r')"
+        if [ -n "$val" ] && [ "$val" != "placeholder" ]; then
+            printf '%s' "$val"
+            return 0
+        fi
+    done
+}
+
+env_get_host_token() {
+    local prefix="$1" val
+    [ -n "$prefix" ] || return 0
+    [ -f "$ENV_FILE" ] || return 0
+    for suffix in TOKEN PROJECT_TOKEN HUB_TOKEN; do
+        val="$(sed -n "s/^${prefix}_${suffix}=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '\r')"
+        if [ -n "$val" ] && [ "$val" != "placeholder" ]; then
+            printf '%s' "$val"
+            return 0
+        fi
+    done
+}
 # --- Функции вывода ---
 print_info()    { printf '\033[34mℹ %s\033[0m\n' "$*"; }
 print_success() { printf '\033[32m✓ %s\033[0m\n' "$*"; }
@@ -183,17 +212,12 @@ host_status() {
 }
 
 get_host_owner() {
-    local domain="$1" id prefix owner
+    local domain="$1" id prefix
     id="$(host_id_by_domain "$domain")"
     [ -n "$id" ] || return 0
     prefix="$(host_field "$id" env_prefix)"
     [ -n "$prefix" ] || return 0
-    owner="$(sed -n "s/^${prefix}_PROJECT_USER=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '\r')"
-    if [ -z "$owner" ] || [ "$owner" = "placeholder" ]; then
-        owner="$(sed -n "s/^${prefix}_HUB_USER=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '\r')"
-    fi
-    [ "$owner" = "placeholder" ] && owner=""
-    printf '%s' "$owner"
+    env_get_host_user "$prefix"
 }
 
 build_repo_url() {

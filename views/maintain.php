@@ -25,12 +25,15 @@ use App\Support\Url;
     <div id="maintain-remotes" style="margin-top:.75rem;"></div>
 
     <h3 style="margin-top:1.5rem;">Создать тег</h3>
-    <form id="maintain-tag-create" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem;">
-      <input type="text" id="tag-name" placeholder="v0.1.21" required pattern="[a-zA-Z0-9._-]{1,64}"
-             style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;min-width:12rem;">
-      <input type="text" id="tag-message" placeholder="Описание релиза" required
-             style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;flex:1;min-width:16rem;">
-      <button type="submit" class="btn btn--primary">Создать тег</button>
+    <form id="maintain-tag-create" style="display:flex;flex-direction:column;gap:.5rem;margin-bottom:1rem;">
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+        <input type="text" id="tag-name" placeholder="0.1.25" required pattern="[a-zA-Z0-9._-]{1,64}"
+               style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;min-width:12rem;">
+        <button type="button" id="tag-autofill" class="btn" title="Сгенерировать сообщение из коммитов">Автозаполнить</button>
+        <button type="submit" class="btn btn--primary">Создать тег</button>
+      </div>
+      <textarea id="tag-message" rows="6" placeholder="Описание релиза (пусто — сгенерируется из коммитов)"
+                style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;width:100%;font-family:monospace;"></textarea>
     </form>
 
     <h3 style="margin-top:1.5rem;">Теги (последние 30)</h3>
@@ -87,10 +90,10 @@ use App\Support\Url;
     <p class="ws-desc" style="color:#8a93a3;font-size:.85em;">
       URL: <code>http://…</code>, <code>https://…</code>, <code>git@…</code> или <code>ssh://…</code>.
       Токены для push берутся из <code>.env</code> через credential helper по домену URL.
-      Если хост уже настроен в <code>.env</code> (<code>*_HUB_TOKEN</code>), sync-hub добавит remote автоматически при публикации.
+      Если хост уже настроен в <code>.env</code>, sync-hub добавит remote автоматически при публикации.
     </p>
   </section>
 
-  <p><a href="<?= htmlspecialchars(Url::to('/?view=settings')) ?>">← Назад в настройки</a></p>
+  <p><a href="<?= htmlspecialchars(Url::to('/?view=settings')) ?>">Назад в настройки</a></p>
 </div>
 <script type="module" src="<?= htmlspecialchars(Url::to('/assets/js/maintain.js')) ?>?v=3"></script>

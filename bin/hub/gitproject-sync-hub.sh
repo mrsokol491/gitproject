@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # gitproject-sync-hub.sh — мульти-push самого хаба на все настроенные remote.
 # Автоматически добавляет remote из .env, если токен не placeholder.
-# --tag <version> "<message>" создаёт аннотированный тег и пушит его на все remote.
-# Сообщение релиза используется и как сообщение авто-коммита локальных изменений
-# (без тега авто-коммит получает служебное сообщение sync: gitproject hub <дата>).
+# --tag <version> [<message>] — аннотированный тег + push на все remote.
+#   message опционально (пусто → автогенерация из коммитов через gitproject-tag-message.sh).
+# -m "<message>" | --message "<message>" — commit message, без тега.
+# <message> (позиционный, без -) — то же, что -m.
+# Если message не задан (ни для тега, ни для коммита) — авто-коммит получает
+# служебное sync: gitproject hub <дата>.
 
 set -uo pipefail
 
@@ -20,49 +23,39 @@ export ENV_FILE HOSTS_JSON
 ensure_remotes_from_env() {
     local repo="$1"
     local added=0
-    local line key value prefix token host_id domain url_template owner_var owner slug url remote_name
+    local host_id prefix token domain url_template owner slug url remote_name
 
-    [ -f "$ENV_FILE" ] || return 0
     [ -f "$HOSTS_JSON" ] || return 0
 
-    while IFS= read -r line || [ -n "$line" ]; do
-        line="${line%$'\r'}"
-        case "$line" in ''|\#*) continue ;; esac
-        case "$line" in *=*) ;; *) continue ;; esac
-        key="${line%%=*}"
-        value="${line#*=}"
+    while IFS='|' read -r host_id prefix; do
+        [ -n "$host_id" ] || continue
+        [ -z "$prefix" ] && prefix="$(printf '%s' "$host_id" | tr '[:lower:]' '[:upper:]')"
 
-        if [[ "$key" =~ ^([A-Z][A-Z_]*)_HUB_TOKEN$ ]]; then
-            prefix="${BASH_REMATCH[1]}"
-            token="$value"
-            [ -z "$token" ] && continue
-            [ "$token" = "placeholder" ] && continue
+        token="$(env_get_host_token "$prefix")"
+        [ -z "$token" ] && continue
 
-            host_id="$(printf '%s' "$prefix" | tr '[:upper:]' '[:lower:]')"
-            domain="$(jq -r --arg id "$host_id" '.[$id].host // empty' "$HOSTS_JSON" 2>/dev/null)"
-            url_template="$(jq -r --arg id "$host_id" '.[$id].url_template // empty' "$HOSTS_JSON" 2>/dev/null)"
-            [ -z "$domain" ] && continue
-            [ -z "$url_template" ] && continue
+        domain="$(jq -r --arg id "$host_id" '.[$id].host // empty' "$HOSTS_JSON" 2>/dev/null)"
+        url_template="$(jq -r --arg id "$host_id" '.[$id].url_template // empty' "$HOSTS_JSON" 2>/dev/null)"
+        [ -z "$domain" ] && continue
+        [ -z "$url_template" ] && continue
 
-            owner_var="${prefix}_HUB_USER"
-            owner="$(sed -n "s/^${owner_var}=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '\r')"
-            [ -z "$owner" ] && { print_warn "    Пропускаю ${host_id}: задайте ${owner_var} в .env"; continue; }
+        owner="$(env_get_host_user "$prefix")"
+        [ -z "$owner" ] && { print_warn "    Пропускаю ${host_id}: задайте ${prefix}_USER в .env"; continue; }
 
-            slug="gitproject"
-            url="${url_template//\{owner\}/$owner}"
-            url="${url//\{slug\}/$slug}"
+        slug="gitproject"
+        url="${url_template//\{owner\}/$owner}"
+        url="${url//\{slug\}/$slug}"
 
-            remote_name="$host_id"
-            if ! git -C "$repo" remote get-url "$remote_name" >/dev/null 2>&1; then
-                print_info "    Добавляю remote: $remote_name ($url)"
-                if git -C "$repo" remote add "$remote_name" "$url" 2>/dev/null; then
-                    added=$((added + 1))
-                else
-                    print_warn "    Не удалось добавить $remote_name"
-                fi
+        remote_name="$host_id"
+        if ! git -C "$repo" remote get-url "$remote_name" >/dev/null 2>&1; then
+            print_info "    Добавляю remote: $remote_name ($url)"
+            if git -C "$repo" remote add "$remote_name" "$url" 2>/dev/null; then
+                added=$((added + 1))
+            else
+                print_warn "    Не удалось добавить $remote_name"
             fi
         fi
-    done < "$ENV_FILE"
+    done < <(jq -r 'to_entries[] | "\(.key)|\(.value.env_prefix // "")"' "$HOSTS_JSON" 2>/dev/null)
 
     if [ "$added" -gt 0 ]; then
         print_success "    ✓ Добавлено remote: $added"
@@ -120,20 +113,41 @@ main() {
 
     TAG_VERSION=""
     TAG_MESSAGE=""
+    COMMIT_MESSAGE=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --tag)
                 TAG_VERSION="${2:-}"
-                TAG_MESSAGE="${3:-}"
-                if [ -z "$TAG_VERSION" ] || [ -z "$TAG_MESSAGE" ]; then
-                    print_error "Использование: --tag <version> \"<message>\""
+                if [ -z "$TAG_VERSION" ]; then
+                    print_error "Использование: --tag <version> [\"<message>\"] (пустое — сгенерируется из коммитов)"
                     exit 2
                 fi
-                shift 3
+                shift 2
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    TAG_MESSAGE="$1"
+                    shift
+                fi
                 ;;
-            *)
+            -m|--message)
+                COMMIT_MESSAGE="${2:-}"
+                if [ -z "$COMMIT_MESSAGE" ]; then
+                    print_error "Использование: -m \"<message>\""
+                    exit 2
+                fi
+                shift 2
+                ;;
+            -*)
                 print_error "Неизвестный аргумент: $1"
                 exit 2
+                ;;
+            *)
+                if [ -z "$COMMIT_MESSAGE" ]; then
+                    COMMIT_MESSAGE="$1"
+                    shift
+                else
+                    print_error "Неизвестный аргумент: $1"
+                    exit 2
+                fi
                 ;;
         esac
     done
@@ -186,7 +200,9 @@ main() {
             exit 5
         fi
         local commit_msg
-        if [ -n "$TAG_MESSAGE" ]; then
+        if [ -n "$COMMIT_MESSAGE" ]; then
+            commit_msg="$COMMIT_MESSAGE"
+        elif [ -n "$TAG_MESSAGE" ]; then
             commit_msg="$TAG_MESSAGE"
         else
             commit_msg="sync: gitproject hub $(date +%Y-%m-%d_%H:%M)"
@@ -235,6 +251,16 @@ main() {
         if git rev-parse "$TAG_VERSION" >/dev/null 2>&1; then
             print_warn "    Тег $TAG_VERSION уже существует — пропускаю создание"
         else
+            # Автогенерация сообщения, если не задано (--tag <ver> "" или без message)
+            if [ -z "$TAG_MESSAGE" ]; then
+                if [ -x "$HUB_ROOT/bin/hub/gitproject-tag-message.sh" ]; then
+                    TAG_MESSAGE="$(bash "$HUB_ROOT/bin/hub/gitproject-tag-message.sh" "$TAG_VERSION" 2>/dev/null || true)"
+                fi
+                if [ -z "$TAG_MESSAGE" ]; then
+                    TAG_MESSAGE="Release $TAG_VERSION"
+                fi
+                print_info "    Сообщение тега сгенерировано (${#TAG_MESSAGE} символов)"
+            fi
             print_info "    Создаю аннотированный тег: $TAG_VERSION"
             if git tag -a "$TAG_VERSION" -m "$TAG_MESSAGE"; then
                 print_success "    ✓ Тег $TAG_VERSION создан"

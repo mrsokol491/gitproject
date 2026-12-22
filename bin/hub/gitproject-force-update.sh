@@ -25,7 +25,18 @@ HUB_ROOT="${HUB_ROOT:-$(_detect_hub_root || echo "$HOME/gitproject")}"
 set -euo pipefail
 
 REMOTE_NAME="gitverse"
-REMOTE_URL="https://gitverse.ru/Sokol491/gitproject.git"
+# Источник обновлений: HUB_UPDATE_HOST/OWNER/SLUG из .env с fallback на дефолт
+_HUB_ENV_FILE="${HUB_ROOT:-$HUB}/.env"
+_read_hub_env() {
+  local key="$1" val
+  [ -f "$_HUB_ENV_FILE" ] || return 0
+  val="$(sed -n "s/^${key}=//p" "$_HUB_ENV_FILE" 2>/dev/null | tail -n 1 | tr -d '\r')"
+  printf '%s' "$val"
+}
+UPDATE_HOST="$(_read_hub_env HUB_UPDATE_HOST)"; UPDATE_HOST="${UPDATE_HOST:-gitverse.ru}"
+UPDATE_OWNER="$(_read_hub_env HUB_UPDATE_OWNER)"; UPDATE_OWNER="${UPDATE_OWNER:-Sokol491}"
+UPDATE_SLUG="$(_read_hub_env HUB_UPDATE_SLUG)"; UPDATE_SLUG="${UPDATE_SLUG:-gitproject}"
+REMOTE_URL="https://${UPDATE_HOST}/${UPDATE_OWNER}/${UPDATE_SLUG}.git"
 DEFAULT_BRANCH="master"
 
 RED=$'\033[0;31m'; GREEN=$'\033[0;32m'; YELLOW=$'\033[1;33m'
@@ -55,7 +66,7 @@ log_event() {
     local log_dir
     log_dir="$(git rev-parse --show-toplevel)/data"
     mkdir -p "$log_dir"
-    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$log_dir/gitverse.ru.log"
+    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$log_dir/${UPDATE_HOST}.log"
 }
 
 main() {

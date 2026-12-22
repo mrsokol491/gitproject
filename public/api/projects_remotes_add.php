@@ -92,16 +92,22 @@ if ($checkRc === 0 && trim(implode('', $checkOutput)) !== '') {
     exit;
 }
 
-// Owner из .env
+// Owner из .env (fallback: _USER -> _PROJECT_USER -> _HUB_USER)
 if ($owner === '') {
     $prefix = $hostConfig['env_prefix'] ?? strtoupper($hostId);
-    $ownerVar = $prefix . '_PROJECT_USER';
     if (is_file($envFile)) {
-        foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-            $line = trim($line);
-            if (str_starts_with($line, $ownerVar . '=')) {
-                $owner = trim(substr($line, strlen($ownerVar) + 1));
-                break;
+        $envLines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        foreach (['_USER', '_PROJECT_USER', '_HUB_USER'] as $suf) {
+            $ownerVar = $prefix . $suf;
+            foreach ($envLines as $line) {
+                $line = trim($line);
+                if (str_starts_with($line, $ownerVar . '=')) {
+                    $v = trim(substr($line, strlen($ownerVar) + 1));
+                    if ($v !== '' && $v !== 'placeholder') {
+                        $owner = $v;
+                        break 2;
+                    }
+                }
             }
         }
     }

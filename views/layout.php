@@ -64,18 +64,26 @@ $__layoutDevMode = (bool) \App\Support\Settings::get('dev_mode', false);
 </aside>
 
 <?php
-// Пользователь воркспейса: первый не-placeholder *_HUB_USER из .env.
+// Пользователь воркспейса: первый не-placeholder из .env.
+// Приоритет: *_USER -> *_PROJECT_USER -> *_HUB_USER.
 $wsUser = 'local';
 $wsEnv = dirname(__DIR__) . '/.env';
 if (is_readable($wsEnv)) {
-    foreach (file($wsEnv, FILE_IGNORE_NEW_LINES) ?: [] as $wsLine) {
-        if (preg_match('/^[A-Z][A-Z_]*_HUB_USER=(.+)$/', $wsLine, $wsM) === 1) {
-            $wsU = trim($wsM[1]);
-            if ($wsU !== '' && $wsU !== 'placeholder') {
-                $wsUser = $wsU;
-                break;
+    $wsLines = file($wsEnv, FILE_IGNORE_NEW_LINES) ?: [];
+    foreach (['_USER', '_PROJECT_USER', '_HUB_USER'] as $suf) {
+        $found = false;
+        $re = '/^[A-Z]+' . preg_quote($suf, '/') . '=(.+)$/';
+        foreach ($wsLines as $wsLine) {
+            if (preg_match($re, $wsLine, $wsM) === 1) {
+                $wsU = trim($wsM[1]);
+                if ($wsU !== '' && $wsU !== 'placeholder') {
+                    $wsUser = $wsU;
+                    $found = true;
+                    break;
+                }
             }
         }
+        if ($found) break;
     }
 }
 ?>

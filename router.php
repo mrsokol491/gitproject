@@ -44,6 +44,8 @@ if (str_starts_with($uri, '/hub/api/')) {
     $uri = '/api/' . substr($uri, 9);
 } elseif ($uri === '/hub/admin.php') {
     $uri = '/admin.php';
+} elseif ($uri === '/hub/assets' || str_starts_with($uri, '/hub/assets/')) {
+    $uri = '/assets' . substr($uri, 11);
 }
 
 // --- 0) Доступ: реальный IP за nginx, Basic Auth для LAN, CSRF для записи -----
@@ -62,8 +64,47 @@ if ($uri === '/' || $uri === '/index.php') {
     return false;
 }
 if ($uri === '/assets' || str_starts_with($uri, '/assets/')) {
-    return false;
+    $assetsRoot = realpath(__DIR__ . '/assets');
+    $rel        = $uri === '/assets' ? '' : ltrim(substr($uri, 7), '/');
+    $real       = $assetsRoot !== false ? realpath($assetsRoot . ($rel === '' ? '' : '/' . $rel)) : false;
+    if ($assetsRoot === false || $real === false
+        || ($real !== $assetsRoot && !str_starts_with($real . '/', $assetsRoot . '/'))) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "404 Not Found\n";
+        return true;
+    }
+    if (is_dir($real)) {
+        http_response_code(403);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "403 Forbidden\n";
+        return true;
+    }
+    $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+    $mime = match ($ext) {
+        'css'         => 'text/css; charset=utf-8',
+        'js', 'mjs'   => 'application/javascript; charset=utf-8',
+        'json', 'map' => 'application/json; charset=utf-8',
+        'svg'         => 'image/svg+xml',
+        'png'         => 'image/png',
+        'jpg', 'jpeg' => 'image/jpeg',
+        'gif'         => 'image/gif',
+        'webp'        => 'image/webp',
+        'ico'         => 'image/x-icon',
+        'woff'        => 'font/woff',
+        'woff2'       => 'font/woff2',
+        'ttf'         => 'font/ttf',
+        'txt'         => 'text/plain; charset=utf-8',
+        'html', 'htm' => 'text/html; charset=utf-8',
+        default       => 'application/octet-stream',
+    };
+    header('Content-Type: ' . $mime);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: ' . (string) filesize($real));
+    readfile($real);
+    return true;
 }
+
 
 // --- 1.5) API и админ-панель хаба (из папки public/) ------------------------
 if ($uri === '/admin.php') {

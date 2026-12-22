@@ -100,7 +100,11 @@ if ($action === 'list') {
             continue;
         }
         $prefix = (string) ($h['env_prefix'] ?? strtoupper((string) $id));
-        $tok = hmEnvGet($lines, $prefix . '_HUB_TOKEN');
+        $tok = '';
+        foreach (['_TOKEN', '_PROJECT_TOKEN', '_HUB_TOKEN'] as $suf) {
+            $v = hmEnvGet($lines, $prefix . $suf);
+            if ($v !== '' && $v !== 'placeholder') { $tok = $v; break; }
+        }
         $rows[] = [
             'id'          => (string) $id,
             'host'        => (string) ($h['host'] ?? ''),
@@ -192,15 +196,11 @@ if ($action === 'add') {
     }
 
     $lines = hmEnvLines($envFile);
-    $lines = hmEnvSet($lines, $prefix . '_HUB_USER', $user);
+    // Унификация: пишем только {PREFIX}_USER и {PREFIX}_TOKEN.
+    // Старые {PREFIX}_HUB_* / {PREFIX}_PROJECT_* не трогаем — остаются как fallback.
+    $lines = hmEnvSet($lines, $prefix . '_USER', $user);
     if (!$keepToken) {
-        $lines = hmEnvSet($lines, $prefix . '_HUB_TOKEN', $token);
-    }
-    if ($scope === 'PROJECT' || $scope === 'BOTH') {
-        $lines = hmEnvSet($lines, $prefix . '_PROJECT_USER', $user);
-        if (!$keepToken) {
-            $lines = hmEnvSet($lines, $prefix . '_PROJECT_TOKEN', $token);
-        }
+        $lines = hmEnvSet($lines, $prefix . '_TOKEN', $token);
     }
     if (!hmAtomicWrite($envFile, implode("\n", $lines) . "\n")) {
         hmJson(false, [], 'Ошибка записи .env', 'WRITE_FAILED', 500);
@@ -229,7 +229,7 @@ if ($action === 'delete') {
         hmJson(false, [], 'Ошибка записи hosts.json', 'WRITE_FAILED', 500);
     }
     $lines = hmEnvLines($envFile);
-    foreach ([$prefix . '_HUB_USER', $prefix . '_HUB_TOKEN', $prefix . '_PROJECT_USER', $prefix . '_PROJECT_TOKEN'] as $k) {
+    foreach ([$prefix . '_USER', $prefix . '_TOKEN', $prefix . '_HUB_USER', $prefix . '_HUB_TOKEN', $prefix . '_PROJECT_USER', $prefix . '_PROJECT_TOKEN'] as $k) {
         $lines = hmEnvUnset($lines, $k);
     }
     if (!hmAtomicWrite($envFile, implode("\n", $lines) . "\n")) {
