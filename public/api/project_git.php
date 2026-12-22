@@ -43,8 +43,8 @@ if ($method === 'POST') {
     }
 }
 
-$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'status_files', 'identity', 'remote_list', 'sync_job_status', 'log_commits', 'diff_commits', 'diff_worktree', 'stash_list'];
-$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove', 'reset_soft', 'reset_mixed', 'reset_hard', 'revert_commit', 'cherry_pick', 'stash_save', 'stash_apply', 'stash_drop', 'reflog_reset', 'tag_push', 'notes_push'];
+$readActions = ['csrf', 'overview', 'ops_log', 'reflog_list', 'branch_list', 'tag_list', 'notes_show', 'composer_templates', 'license_templates', 'license_status', 'status_files', 'identity', 'remote_list', 'sync_job_status', 'log_commits', 'diff_commits', 'diff_worktree', 'stash_list'];
+$writeActions = ['commit', 'notes_add', 'branch_create', 'branch_checkout', 'branch_delete', 'branch_merge', 'tag_create', 'tag_delete', 'composer_from_template', 'license_create', 'remote_set_url', 'fetch_remote', 'remote_add', 'remote_remove', 'reset_soft', 'reset_mixed', 'reset_hard', 'revert_commit', 'cherry_pick', 'stash_save', 'stash_apply', 'stash_drop', 'reflog_reset', 'tag_push', 'notes_push'];
 if (!in_array($action, $readActions, true) && !in_array($action, $writeActions, true)) {
     respond(false, ['error' => 'неизвестное действие: ' . $action], 'unknown_action');
 }
@@ -56,7 +56,7 @@ if ($action === 'csrf') {
     respond(true, ['csrf' => (string)$_SESSION['csrf_token'], 'csrf_token' => (string)$_SESSION['csrf_token']]);
 }
 
-if (!in_array($action, ['composer_templates', 'identity'], true)) {
+if (!in_array($action, ['composer_templates', 'identity', 'license_templates'], true)) {
     try {
         GitOps::repoPath($slug);
     } catch (RuntimeException $e) {
@@ -550,6 +550,122 @@ if ($action === 'composer_templates') {
     }
     respond(true, ['templates' => $names]);
 }
+// ---------- license_templates / license_status / license_create (#23) ----------
+if ($action === 'license_templates') {
+    $dir = GitOps::hubRoot() . '/config/templates/licenses';
+    $list = [];
+    foreach (glob($dir . '/*.json') ?: [] as $f) {
+        $meta = json_decode((string) file_get_contents($f), true);
+        if (!is_array($meta)) { continue; }
+        $id = basename($f, '.json');
+        if (!is_file($dir . '/' . $id . '.txt')) { continue; }
+        $list[] = [
+            'id' => (string) ($meta['id'] ?? $id),
+            'name' => (string) ($meta['name'] ?? $id),
+            'spdx' => (string) ($meta['spdx'] ?? ''),
+            'description' => (string) ($meta['description'] ?? ''),
+            'requires_author' => !empty($meta['requires_author']),
+            'requires_year' => !empty($meta['requires_year']),
+        ];
+    }
+    usort($list, static function ($a, $b): int { return strcmp($a['name'], $b['name']); });
+    respond(true, ['templates' => $list]);
+}
+
+if ($action === 'license_status') {
+    $target = GitOps::repoPath($slug) . '/LICENSE';
+    $exists = is_file($target);
+    respond(true, ['exists' => $exists, 'path' => 'LICENSE', 'bytes' => $exists ? (int) filesize($target) : 0]);
+}
+
+if ($action === 'license_create') {
+    $tpl = (string) ($body['template'] ?? '');
+    $dir = GitOps::hubRoot() . '/config/templates/licenses';
+    $metaFile = $dir . '/' . $tpl . '.json';
+    $txtFile = $dir . '/' . $tpl . '.txt';
+    if ($tpl === '' || !is_file($metaFile) || !is_file($txtFile)) {
+        respond(false, ['error' => 'Неизвестный шаблон лицензии: ' . $tpl], 'template_missing');
+    }
+    $meta = json_decode((string) file_get_contents($metaFile), true);
+    if (!is_array($meta)) {
+        respond(false, ['error' => 'Некорректный meta шаблона лицензии'], 'template_invalid');
+    }
+    $spdx = (string) ($meta['spdx'] ?? $tpl);
+    $reqAuthor = !empty($meta['requires_author']);
+    $reqYear = !empty($meta['requires_year']);
+    $author = trim((string) ($body['author'] ?? ''));
+    $year = trim((string) ($body['year'] ?? ''));
+    if ($reqAuthor) {
+        if ($author === '' || mb_strlen($author) > 200 || preg_match('/[\r\n]/', $author) === 1) {
+            respond(false, ['error' => 'Укажите автора (до 200 символов, без переводов строк)'], 'validation');
+        }
+    } else {
+        $author = '';
+    }
+    if ($reqYear) {
+        if ($year === '') { $year = date('Y'); }
+        if (preg_match('/^\d{4}$/', $year) !== 1) {
+            respond(false, ['error' => 'Год должен быть 4 цифрами'], 'validation');
+        }
+    } else {
+        $year = '';
+    }
+    $target = GitOps::repoPath($slug) . '/LICENSE';
+    $existed = is_file($target);
+    if ($existed && empty($body['overwrite'])) {
+        respond(false, ['error' => 'LICENSE уже существует; включите перезапись и подтвердите'], 'license_exists');
+    }
+    if ($existed && !confirmOk($body)) {
+        respond(false, ['error' => 'Перезапись LICENSE требует confirm=YES'], 'confirm');
+    }
+    $content = (string) file_get_contents($txtFile);
+    $subs = [];
+    if ($reqYear) { $subs['{{YEAR}}'] = $year; }
+    if ($reqAuthor) { $subs['{{AUTHOR}}'] = $author; }
+    if ($subs !== []) { $content = strtr($content, $subs); }
+    $tmp = tempnam(dirname($target), 'lic');
+    if ($tmp === false || file_put_contents($tmp, $content, LOCK_EX) === false || !rename($tmp, $target)) {
+        respond(false, ['error' => 'Не удалось записать LICENSE'], 'write');
+    }
+    $nameR = GitOps::run($slug, ['config', '--get', 'user.name']);
+    $mailR = GitOps::run($slug, ['config', '--get', 'user.email']);
+    if (trim((string) ($nameR['stdout'] ?? '')) === '' || trim((string) ($mailR['stdout'] ?? '')) === '') {
+        GitOps::run($slug, ['config', 'user.name', 'GitProject']);
+        GitOps::run($slug, ['config', 'user.email', 'project@localhost']);
+    }
+    $add = GitOps::run($slug, ['add', 'LICENSE']);
+    if (empty($add['ok'])) {
+        respond(false, ['error' => 'git add LICENSE: ' . trim((string) ($add['stderr'] ?? ''))], 'git_error');
+    }
+    $commitMsg = ($existed ? 'update' : 'add') . ' LICENSE (' . $spdx . ')';
+    $commit = GitOps::run($slug, ['commit', '-m', $commitMsg]);
+    $committed = !empty($commit['ok']);
+    if (!$committed) {
+        $err = trim((string) ($commit['stderr'] ?? ''));
+        if (stripos($err, 'nothing to commit') === false && stripos($err, 'nothing added') === false) {
+            respond(false, ['error' => 'git commit: ' . $err], 'git_error');
+        }
+    }
+    GitOps::appendLog($slug, [
+        'action' => 'license_create',
+        'result' => 'ok',
+        'template' => $tpl,
+        'spdx' => $spdx,
+        'overwrite' => $existed,
+        'committed' => $committed,
+        'commit_msg' => $commitMsg,
+    ]);
+    respond(true, [
+        'file' => 'LICENSE',
+        'template' => $tpl,
+        'spdx' => $spdx,
+        'bytes' => strlen($content),
+        'overwrite' => $existed,
+        'committed' => $committed,
+        'commit_msg' => $commitMsg,
+    ]);
+}
+
 if ($action === 'status_files') {
     $r = GitOps::run($slug, ['status', '--porcelain']);
     $rows = [];

@@ -205,6 +205,19 @@ if ($project === null): ?>
       <button type="button" class="btn btn--primary" id="pg-cmt-create" title="Создать composer.json из шаблона; перезапись требует галочки и YES">Создать composer.json</button>
       <pre class="hub-log" id="pg-cmt-out" hidden></pre>
     </div>
+    <div class="pg-form" id="pg-license-block" style="margin-top:1.5rem;">
+      <h3 class="action-group-title">Лицензия (LICENSE)</h3>
+      <div id="pg-license-status" class="pg-desc">Проверка…</div>
+      <select id="pg-lic-tpl">
+        <option value="">— выберите лицензию —</option>
+      </select>
+      <div id="pg-lic-desc" class="pg-desc" style="margin:.25rem 0;"></div>
+      <input type="text" id="pg-lic-author" maxlength="200" placeholder="Автор (Copyright (c) YEAR AUTHOR)" hidden>
+      <input type="text" id="pg-lic-year" maxlength="4" placeholder="Год (пусто = текущий)" hidden>
+      <label class="pg-ops-filter"><input type="checkbox" id="pg-lic-overwrite"> перезаписать существующий LICENSE</label>
+      <button type="button" class="btn btn--primary" id="pg-lic-create">Создать LICENSE</button>
+      <pre class="hub-log" id="pg-lic-out" hidden></pre>
+    </div>
   </section>
   <section class="pg-tab" id="pg-tab-danger" role="tabpanel" hidden></section>
 

@@ -239,7 +239,6 @@ test_connection() {
     local temp_env
     temp_env="$(mktemp)"
     cat > "$temp_env" <<EOF
-GIT_HOST=$domain
 ${prefix}_HUB_USER=$user
 ${prefix}_HUB_TOKEN=$token
 ${prefix}_PROJECT_USER=$user

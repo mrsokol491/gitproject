@@ -147,7 +147,6 @@ foreach ($envVars as $key => $value) {
 }
 
 $prefix = $hostConfig['env_prefix'] ?? strtoupper($id);
-$envString .= ' GIT_HOST=' . escapeshellarg($host);
 
 $cmd = sprintf(
     'cd %s && GIT_PROJECT_WORKSPACE=%s env %s git clone %s %s 2>&1',

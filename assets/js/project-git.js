@@ -269,6 +269,67 @@ $('pg-cmt-create')?.addEventListener('click', async () => {
   }
   logTo('pg-cmt-out', await gjPost('composer_from_template', body));
 });
+// --- #23: лицензия ---
+async function loadLicenseBlock() {
+  const sel = $('pg-lic-tpl');
+  const statusEl = $('pg-license-status');
+  if (!sel || !statusEl) return;
+  const [tplR, stR] = await Promise.all([
+    gj('license_templates'),
+    gj('license_status', '&slug=' + encodeURIComponent(slugOf())),
+  ]);
+  sel.innerHTML = '<option value="">— выберите лицензию —</option>';
+  window.__licTemplates = [];
+  if (tplR && tplR.ok && tplR.data && Array.isArray(tplR.data.templates)) {
+    window.__licTemplates = tplR.data.templates;
+    tplR.data.templates.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.name + ' (' + t.spdx + ')';
+      sel.appendChild(opt);
+    });
+  }
+  if (stR && stR.ok && stR.data) {
+    statusEl.textContent = stR.data.exists
+      ? 'LICENSE: есть (' + stR.data.bytes + ' байт)'
+      : 'LICENSE: нет';
+  } else {
+    statusEl.textContent = 'LICENSE: статус неизвестен';
+  }
+}
+function updateLicenseFields() {
+  const sel = $('pg-lic-tpl');
+  const desc = $('pg-lic-desc');
+  const author = $('pg-lic-author');
+  const year = $('pg-lic-year');
+  if (!sel || !desc || !author || !year) return;
+  const t = (window.__licTemplates || []).find(x => x.id === sel.value);
+  if (!t) { desc.textContent = ''; author.hidden = true; year.hidden = true; return; }
+  desc.textContent = t.description || '';
+  author.hidden = !t.requires_author;
+  year.hidden = !t.requires_year;
+}
+$('pg-lic-tpl')?.addEventListener('change', updateLicenseFields);
+$('pg-lic-create')?.addEventListener('click', async () => {
+  const sel = $('pg-lic-tpl');
+  const t = (window.__licTemplates || []).find(x => x.id === sel?.value);
+  if (!t) { logTo('pg-lic-out', { ok: false, error: 'выберите лицензию' }); return; }
+  const body = {
+    slug: slugOf(),
+    template: t.id,
+    author: ($('pg-lic-author')?.value || '').trim() || undefined,
+    year: ($('pg-lic-year')?.value || '').trim() || undefined,
+  };
+  if ($('pg-lic-overwrite')?.checked) {
+    if (!askYes('Перезаписать существующий LICENSE?')) { return; }
+    body.overwrite = true;
+    body.confirm = 'YES';
+  }
+  const r = await gjPost('license_create', body);
+  logTo('pg-lic-out', r);
+  if (r && r.ok) { await loadLicenseBlock(); }
+});
+loadLicenseBlock();
 (async () => {
   const r = await gj('identity');
   const cb = $('pg-commit-gitid');

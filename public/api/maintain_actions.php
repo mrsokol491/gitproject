@@ -147,6 +147,7 @@ if ($action === 'job_status') {
     }
     $done = is_file($doneFile);
     $log = is_file($logFile) ? (string) file_get_contents($logFile) : '';
+    $log = preg_replace('/\x1B\[[0-9;]*[A-Za-z]/', '', $log) ?? $log;
     out(['id' => $id, 'done' => $done, 'log' => $log]);
 }
 

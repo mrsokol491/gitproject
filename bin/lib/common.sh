@@ -87,12 +87,14 @@ env_get_host_token() {
     done
 }
 # --- Функции вывода ---
-print_info()    { printf '\033[34mℹ %s\033[0m\n' "$*"; }
-print_success() { printf '\033[32m✓ %s\033[0m\n' "$*"; }
-print_warn()    { printf '\033[33m⚠ %s\033[0m\n' "$*"; }
-print_error()   { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; }
-print_header()  { printf '\n\033[1;36m%s\033[0m\n' "$*"; }
-print_gray()    { printf '\033[90m%s\033[0m\n' "$*"; }
+# Цвета берутся из переменных BLUE/GREEN/.../NC, которые в common.sh уже
+# определены с проверкой [ -t 1 ]: при редиректе в файл/лог — пустые (без ANSI).
+print_info()    { printf '%bℹ %s%b\n' "$BLUE" "$*" "$NC"; }
+print_success() { printf '%b✓ %s%b\n' "$GREEN" "$*" "$NC"; }
+print_warn()    { printf '%b⚠ %s%b\n' "$YELLOW" "$*" "$NC"; }
+print_error()   { printf '%b✗ %s%b\n' "$RED" "$*" "$NC" >&2; }
+print_header()  { printf '\n%b%s%b\n' "${BOLD}${CYAN}" "$*" "$NC"; }
+print_gray()    { printf '%b%s%b\n' "$GRAY" "$*" "$NC"; }
 
 # --- Список remote проекта ---
 get_project_remotes() {
