@@ -106,20 +106,31 @@ if ($action === 'multi_push') {
             }
         }
     }
+    $message = trim((string) ($_POST['message'] ?? ''));
+    if (strlen($message) > 4000) err('Сообщение слишком длинное (макс. 4000)', 'MSG_TOO_LONG', 400);
     $script = $hubRoot . '/bin/hub/gitproject-sync-hub.sh';
     if (!is_file($script)) err('Скрипт не найден: ' . $script, 'NO_SCRIPT', 500);
     $jobId = date('Ymd_His') . '_' . bin2hex(random_bytes(4));
     $logFile = $jobsDir . '/maintain_' . $jobId . '.log';
     $doneFile = $jobsDir . '/maintain_' . $jobId . '.done';
+    $extraArgs = '';
+    if ($message !== '') {
+        $extraArgs = ' -m ' . escapeshellarg($message);
+    }
     $inner = sprintf(
-        'bash %s > %s 2>&1; touch %s',
+        'bash %s%s > %s 2>&1; touch %s',
         escapeshellarg($script),
+        $extraArgs,
         escapeshellarg($logFile),
         escapeshellarg($doneFile)
     );
     $cmd = sprintf('nohup bash -c %s >/dev/null 2>&1 &', escapeshellarg($inner));
     exec($cmd);
-    logAction('multi_push', 'started', ['job_id' => $jobId]);
+    logAction('multi_push', 'started', [
+        'job_id' => $jobId,
+        'message_present' => $message !== '',
+        'message_len' => strlen($message),
+    ]);
     out(['job_id' => $jobId, 'log_file' => 'maintain_' . $jobId . '.log']);
 }
 

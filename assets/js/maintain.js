@@ -56,10 +56,22 @@ if (root) {
   }
 
   async function doMultiPush() {
-    if (!confirm('Опубликовать хаб во все remote (gitproject-sync-hub.sh)?\nСоздаст коммит при наличии локальных изменений и запушит во все remote.')) return;
+    const msgEl = document.getElementById('maintain-multi-push-message');
+    const message = msgEl ? msgEl.value.trim() : '';
+    let confirmText = 'Опубликовать хаб во все remote (gitproject-sync-hub.sh)?\n';
+    confirmText += 'Создаст коммит при наличии локальных изменений и запушит во все remote.';
+    if (message) {
+      const preview = message.length > 80 ? message.slice(0, 80) + '…' : message;
+      confirmText += '\n\nСообщение коммита: "' + preview + '"';
+    } else {
+      confirmText += '\nСообщение: служебное (sync: gitproject hub …)';
+    }
+    if (!confirm(confirmText)) return;
     showJob('Запуск multi-push…');
     try {
-      const { res, data } = await postAction({ action: 'multi_push', confirm: 'YES' });
+      const payload = { action: 'multi_push', confirm: 'YES' };
+      if (message) payload.message = message;
+      const { res, data } = await postAction(payload);
       if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
       const jobId = data.data.job_id;
       showJob('Выполняется: ' + jobId);

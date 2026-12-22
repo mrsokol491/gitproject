@@ -19,6 +19,9 @@ use App\Support\Url;
       <button type="button" id="maintain-fetch" class="btn btn--ghost">📥 Fetch (все remote)</button>
       <button type="button" id="maintain-multi-push" class="btn btn--primary">🚀 Опубликовать во все remote</button>
     </div>
+    <textarea id="maintain-multi-push-message" rows="2" maxlength="2000"
+              placeholder="Сообщение коммита (необязательно; пусто — служебное sync: gitproject hub <дата>)"
+              style="padding:.4rem;border-radius:4px;border:1px solid #333;background:#1a1a1a;color:#ddd;width:100%;font-family:monospace;margin:.5rem 0;"></textarea>
     <div id="maintain-job" style="margin:.5rem 0;color:#8a93a3;"></div>
     <pre id="maintain-job-log" style="background:#111;color:#ddd;padding:.5rem;border-radius:4px;max-height:20rem;overflow:auto;font-size:.85em;" hidden></pre>
     <div id="maintain-status" style="color:#8a93a3;">Загрузка…</div>
