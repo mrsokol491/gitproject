@@ -3,7 +3,7 @@
   "title": "Версия PHP",
   "subject": "PHP",
   "value_source": "composer_php",
-  "value_fallback": "n/a",
+  "value_fallback": "unknown",
   "color": "blue",
   "label_color": "grey",
   "style": "flat",

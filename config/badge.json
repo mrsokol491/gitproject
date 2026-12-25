@@ -5,6 +5,8 @@
   "label_colors": ["grey", "black", "lightgrey", "rfblue", "rfred"],
   "styles": ["flat", "flat-square", "plastic", "for-the-badge"],
   "icons": ["php", "git", "vk", "gitverse", "html", "js", "yandex", "ok", "dzen", "sourcecraft", "gitflic", "max"],
+  "allow_hyphen": true,
+  "allow_underscore": false,
   "max_subject": 40,
   "max_status": 40,
   "allow_hyphen": false,

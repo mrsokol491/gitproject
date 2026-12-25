@@ -3,7 +3,7 @@
   "title": "Поддержка GitProject",
   "subject": "GitProject",
   "value_source": "hub_version",
-  "value_fallback": "n/a",
+  "value_fallback": "unknown",
   "color": "green",
   "label_color": "grey",
   "style": "plastic",

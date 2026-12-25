@@ -1,6 +1,9 @@
 const HUB_BASE = (window.location.pathname === '/hub' || window.location.pathname.startsWith('/hub/')) ? '/hub' : '';
 // project-page.js — страница проекта и карточка Hub в сайдбаре.
+
+initProjectBadges().catch((e) => console.error('project-badges:', e));
 import { initRemoteBadges } from './remote-badges.js?v=19';
+import { initProjectBadges } from './project-badges.js?v=1';
 // Карточка Hub: текстом только текущая версия; стабильная/edge — на кнопках.
 // Правило кнопок (на SHA, не на метках):
 //   - stable: скрыта, когда current уже на stable (current_label === stable.label)

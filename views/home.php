@@ -95,9 +95,14 @@ if ($project === null): ?>
     <button type="button" class="pg-tab-btn" data-pg-tab="undo" role="tab">Undo</button>
     <button type="button" class="pg-tab-btn" data-pg-tab="files" role="tab">Файлы</button>
     <button type="button" class="pg-tab-btn" data-pg-tab="meta" role="tab">Метаданные</button>
+    <button type="button" class="pg-tab-btn" data-pg-tab="badges" role="tab">Бейджи</button>
     <button type="button" class="pg-tab-btn" data-pg-tab="danger" role="tab">Опасная зона</button>
   </nav>
   <p class="pg-hint" id="pg-hint"></p>
+  <section class="pg-tab" id="pg-tab-badges" role="tabpanel" hidden>
+    <h3 class="action-group-title">Бейджи для README</h3>
+    <div id="project-badges"></div>
+  </section>
   <section class="pg-tab" id="pg-tab-overview" role="tabpanel">
     <div class="pg-dyn" id="pg-overview">Загрузка…</div>
     <div class="pg-ops">

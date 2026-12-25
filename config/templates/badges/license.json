@@ -3,7 +3,7 @@
   "title": "Лицензия",
   "subject": "License",
   "value_source": "license",
-  "value_fallback": "n/a",
+  "value_fallback": "unknown",
   "color": "green",
   "label_color": "grey",
   "style": "flat",

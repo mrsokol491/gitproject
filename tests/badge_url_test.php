@@ -12,6 +12,7 @@ $base = rtrim((string)$dict['api_base'], '/');
 
 $cases = [
     ['License-Apache_2.0-green', ['subject' => 'License', 'status' => 'Apache 2.0', 'color' => 'green']],
+    ['License-Apache%2D2.0-green', ['subject' => 'License', 'status' => 'Apache-2.0', 'color' => 'green']],
     ['PHP-8.3%2B-blue-php', ['subject' => 'PHP', 'status' => '8.3+', 'color' => 'blue', 'icon' => 'php']],
     ['Git-2.30%2B-orange', ['subject' => 'Git', 'status' => '2.30+', 'color' => 'orange']],
     ['SOKOL491-blue-vk', ['subject' => '', 'status' => 'SOKOL491', 'color' => 'blue', 'icon' => 'vk']],
@@ -19,6 +20,7 @@ $cases = [
     ['GitProject-v0.1.18-green?style=plastic', ['subject' => 'GitProject', 'status' => 'v0.1.18', 'color' => 'green', 'style' => 'plastic']],
     ['8.3%2B_(LTS)-blue', ['subject' => '', 'status' => '8.3+ (LTS)', 'color' => 'blue']],
     ["it's_(ok)*!-blue", ['subject' => '', 'status' => "it's (ok)*!", 'color' => 'blue']],
+    ['flat%2Dsquare-blue', ['subject' => '', 'status' => 'flat-square', 'color' => 'blue']],
     ['Test-x-purple', ['subject' => 'Test', 'status' => 'x', 'color' => 'purple']],
     ['Test-x-%23ccc', ['subject' => 'Test', 'status' => 'x', 'color' => '#ccc']],
 ];
@@ -65,8 +67,6 @@ $rejects = [
     ['пустое значение', ['subject' => 'X', 'status' => '', 'color' => 'blue']],
     ['длинное значение', ['subject' => 'X', 'status' => str_repeat('a', 41), 'color' => 'blue']],
     ['двойная точка', ['subject' => 'X', 'status' => '1.0..2', 'color' => 'blue']],
-    ['дефис в значении', ['subject' => 'License', 'status' => 'Apache-2.0', 'color' => 'green']],
-    ['подчёркивание в значении', ['subject' => 'X', 'status' => 'agent_knowledge', 'color' => 'blue']],
     ['слэш в значении', ['subject' => 'X', 'status' => 'MIT/Apache', 'color' => 'blue']],
 ];
 foreach ($rejects as [$label, $opt]) {
@@ -77,6 +77,58 @@ foreach ($rejects as [$label, $opt]) {
     } catch (\InvalidArgumentException $e) {
         echo "PASS  отклонено ", $label, ": ", $e->getMessage(), PHP_EOL;
     }
+}
+
+// Тесты для allow_hyphen и allow_underscore
+if (!($dict['allow_hyphen'] ?? false)) {
+    try {
+        Badge::buildUrl(['subject' => 'License', 'status' => 'Apache-2.0', 'color' => 'green'], $dict);
+        $fail++;
+        echo "FAIL  дефис не отклонён при allow_hyphen=false", PHP_EOL;
+    } catch (\InvalidArgumentException $e) {
+        if (strpos($e->getMessage(), 'дефис') !== false) {
+            echo "PASS  отклонено дефис при allow_hyphen=false", PHP_EOL;
+        } else {
+            $fail++;
+            echo "FAIL  неверное сообщение: ", $e->getMessage(), PHP_EOL;
+        }
+    }
+} else {
+    echo "SKIP  allow_hyphen=true, тест на отклонение дефиса пропущен", PHP_EOL;
+}
+
+if (!($dict['allow_underscore'] ?? false)) {
+    try {
+        Badge::buildUrl(['subject' => 'X', 'status' => 'a_b', 'color' => 'blue'], $dict);
+        $fail++;
+        echo "FAIL  подчёркивание не отклонено при allow_underscore=false", PHP_EOL;
+    } catch (\InvalidArgumentException $e) {
+        if (strpos($e->getMessage(), 'подчёркивание') !== false) {
+            echo "PASS  отклонено подчёркивание при allow_underscore=false", PHP_EOL;
+        } else {
+            $fail++;
+            echo "FAIL  неверное сообщение: ", $e->getMessage(), PHP_EOL;
+        }
+    }
+} else {
+    echo "SKIP  allow_underscore=true, тест на отклонение подчёркивания пропущен", PHP_EOL;
+}
+
+if ($dict['allow_hyphen'] ?? false) {
+    try {
+        $url = Badge::buildUrl(['subject' => 'License', 'status' => 'Apache-2.0', 'color' => 'green'], $dict);
+        if (strpos($url, 'Apache-2.0') !== false || strpos($url, 'Apache%2D2.0') !== false) {
+            echo "PASS  дефис разрешён при allow_hyphen=true: ", $url, PHP_EOL;
+        } else {
+            $fail++;
+            echo "FAIL  дефис не сохранился в URL: ", $url, PHP_EOL;
+        }
+    } catch (\InvalidArgumentException $e) {
+        $fail++;
+        echo "FAIL  дефис отклонён при allow_hyphen=true: ", $e->getMessage(), PHP_EOL;
+    }
+} else {
+    echo "SKIP  allow_hyphen=false, тест на разрешение дефиса пропущен", PHP_EOL;
 }
 
 echo $fail === 0 ? "ALL PASS" : ("FAILURES: " . $fail), PHP_EOL;
