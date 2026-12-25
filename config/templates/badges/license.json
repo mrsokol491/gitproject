@@ -1,0 +1,13 @@
+{
+  "code": "license",
+  "title": "Лицензия",
+  "subject": "License",
+  "value_source": "license",
+  "value_fallback": "n/a",
+  "color": "green",
+  "label_color": "grey",
+  "style": "flat",
+  "icon": "",
+  "link": "LICENSE",
+  "alt": "License"
+}

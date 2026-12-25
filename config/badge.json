@@ -1,0 +1,15 @@
+{
+  "api_base": "https://badge.containerapps.ru",
+  "constructor_base": "https://sokol491.gitverse.site/badge/",
+  "colors": ["blue", "green", "brightgreen", "yellow", "orange", "red", "lightgrey", "grey", "gitverse", "rfblue", "rfred", "rfwhite", "purple", "pink", "cyan"],
+  "label_colors": ["grey", "black", "lightgrey", "rfblue", "rfred"],
+  "styles": ["flat", "flat-square", "plastic", "for-the-badge"],
+  "icons": ["php", "git", "vk", "gitverse", "html", "js", "yandex", "ok", "dzen", "sourcecraft", "gitflic", "max"],
+  "max_subject": 40,
+  "max_status": 40,
+  "allow_hyphen": false,
+  "allow_underscore": false,
+  "marker_start": "<!-- gitproject:badges:start -->",
+  "marker_end": "<!-- gitproject:badges:end -->",
+  "note": "Пробел -> _, плюс -> %2B, дефис -> %2D. Ingress Cloud.ru нормализует %2D в литеральный дефис, поэтому дефис в значениях не поддерживается до перехода сервиса на -- и __. Подчёркивание теряется: замена _ на пробел идёт после декодирования. Слэш и обратный слэш бэкенд отвергает. Двойная точка запрещена. SPDX для отображения нормализуется в пробелы."
+}

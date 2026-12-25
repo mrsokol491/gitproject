@@ -5,7 +5,7 @@
 ![Git](https://badge.containerapps.ru/Git-2.30%2B-orange)
 ![License](https://badge.containerapps.ru/License-Apache%202.0-green)
 
-![GitProject](https://badge.containerapps.ru/GitProject-v0.1.18-green?style=plastic)
+![GitProject](https://badge.containerapps.ru/GitProject-v0.1.22-green?style=plastic)
 
 **Владелец:** ![channel](https://badge.containerapps.ru/channel-sokol491-blue-vk?style=plastic&labelColor=black)
 
@@ -215,8 +215,7 @@ printf 'protocol=https\nhost=gitverse.ru\n\n' \
 - `data/*.log` — в репозиторий не попадают.
 
 ## 📄 Лицензия
-Apache License 2.0 — полный текст в [LICENSE](https://github.com/mrsokol491/gitproject/blob/master/LICENSE).
-Выбор обусловлен упором на российское ПО: лицензия принята в РФ-практике (Яндекс, Сбер, VK), даёт явную патентную защиту и совместима с GPL.
+Apache License 2.0 — [LICENSE](LICENSE).
 
 ## 📚 Документация скриптов
 `doc/` — инструкция по каждому `bin/*.sh`: все флаги, режимы, коды подтверждения, ограничения и примеры вызова. Оглавление: `doc/README.md`.

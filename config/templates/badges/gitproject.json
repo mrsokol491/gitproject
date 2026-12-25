@@ -1,0 +1,13 @@
+{
+  "code": "gitproject",
+  "title": "Поддержка GitProject",
+  "subject": "GitProject",
+  "value_source": "hub_version",
+  "value_fallback": "n/a",
+  "color": "green",
+  "label_color": "grey",
+  "style": "plastic",
+  "icon": "",
+  "link": "https://gitverse.ru/Sokol491/gitproject",
+  "alt": "GitProject"
+}

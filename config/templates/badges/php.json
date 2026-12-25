@@ -1,0 +1,13 @@
+{
+  "code": "php",
+  "title": "Версия PHP",
+  "subject": "PHP",
+  "value_source": "composer_php",
+  "value_fallback": "n/a",
+  "color": "blue",
+  "label_color": "grey",
+  "style": "flat",
+  "icon": "php",
+  "link": "composer.json",
+  "alt": "PHP"
+}

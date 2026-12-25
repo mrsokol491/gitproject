@@ -1,0 +1,13 @@
+{
+  "code": "version",
+  "title": "Версия проекта",
+  "subject": "Version",
+  "value_source": "project_tag",
+  "value_fallback": "unreleased",
+  "color": "blue",
+  "label_color": "grey",
+  "style": "flat",
+  "icon": "git",
+  "link": "{repo_url}",
+  "alt": "Version"
+}
