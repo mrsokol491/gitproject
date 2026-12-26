@@ -1,6 +1,5 @@
-// project-badges.js — вкладка «Бейджи» на странице проекта (issue #24).
-// ES-модуль без window-глобалов. Монтируется в #project-badges.
-// URL строит сервер (App\Support\Badge), правила кодирования здесь не дублируются.
+// project-badges.js — управление бейджами README (issue #24).
+// ES-модуль, монтируется в #project-badges.
 
 const HUB_BASE = (window.location.pathname === '/hub' || window.location.pathname.startsWith('/hub/')) ? '/hub' : '';
 const API = HUB_BASE + '/api/project_badges.php';
@@ -8,8 +7,8 @@ const DEBOUNCE_MS = 300;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
-  if (cls) { node.className = cls; }
-  if (text !== undefined) { node.textContent = text; }
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
   return node;
 }
 
@@ -148,7 +147,7 @@ function schedule(ui, state) {
 
 export async function initProjectBadges() {
   const host = document.getElementById('project-badges');
-  if (!host) { return; }
+  if (!host) return;
   const ui = buildUi(host);
   const state = { url: '', markdown: '', timer: 0 };
   let dict = {};
